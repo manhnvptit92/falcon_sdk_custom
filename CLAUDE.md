@@ -4,7 +4,13 @@ Reusable copy of what RobotRacing (falcon_sdk) and IdleClicker (falcon_sdk) buil
 Firebase → Falcon data4game logs + remote config, wired the way Falcon's checklist ("Hướng Dẫn Tích Hợp" 11.11.25) and event sheet
 want. Game code calls `KitAds` / `Track` / `KitRemoteConfig`; the kit fans out to every SDK.
 Reference integration: `D:/UnityProject/BreakAnEgg/Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs` (adapter onto a
-game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.0.0. Android first; iOS paths compile but are untested.
+game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.0.1. Android first; iOS paths compile but are untested.
+
+**Ads are TEST by default (user 2026-12-02: "để ID test, các phiên khác import vào có ads test luôn, sau thay ID là được").** After
+install + setup a game shows Google's test ads at once (sample AdMob app id + test units, `useTestAdUnits` on) — no ids needed to
+start. Keep it that way until the user hands over Falcon's ids; never invent ids. Swapping in the real ids = ONE setup run with all of
+them (see "Per-game ids"); test builds keep test units afterwards, only `KitBuild.StoreBuildScope()` switches to the real ones, and an
+AAB that would still carry test ads fails at build time (`KitBuildGuard`).
 
 ## Contents (versions are pinned — do not "upgrade" casually)
 | Part | Version | Where |
@@ -26,7 +32,7 @@ says the mediation is agreed per game; RobotRacing + IdleClicker chose AdMob. As
 ```
 git clone https://gitlab.com/manhnvptit9.2/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull)
 powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Adapters] [-Update]
-unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine [-Extra '-admobAppId ca-app-pub-…~…']
+unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine   (no ids = test ads)
 unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 tests, must pass)
 ```
 - `install.ps1`: copies `Assets/Falcon|AppsFlyer|FalconKit` (+ .meta = same GUIDs everywhere) and the tgz, adds deps + OpenUPM
@@ -44,13 +50,20 @@ unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 
 ## Per-game ids — ask the user (they come from Falcon); never invent them
 | Id | Where | Without it |
 |---|---|---|
-| AdMob app id `ca-app-pub-…~…` | `-admobAppId` of KitSetup → GoogleMobileAdsSettings | Google sample id (test builds only) |
-| AdMob units: inter, rewarded, banner, app open, mrec | `FalconKitConfig.asset` (`*Android`) | format off in store builds; test builds use Google test units (`useTestAdUnits`) |
+| AdMob app id `ca-app-pub-…~…` | `-admobAppId` of KitSetup → GoogleMobileAdsSettings | Google sample id (test ads) |
+| AdMob units `ca-app-pub-…/…`: inter, rewarded, banner, app open, mrec | `-interstitial -rewarded -banner -appOpen -mrec` of KitSetup → `FalconKitConfig.asset` (`*Android`) | Google test units; store build refuses missing inter / rewarded / banner, empty app open / mrec = that format off |
 | AppsFlyer dev key | `Assets/AppsFlyer/Resources/AppsFlyerSettings.asset` — already Falcon's account key (sheet row 5); same for all Falcon games | AppsFlyer off |
 | `google-services.json` | `Assets/` (package must match) | Firebase off |
 | Package name, game on data4game dashboard (checklist 50, done by Falcon / user by hand) | Player settings | Falcon logs answer "Package not exist" |
 | `purchasePackages` (product ids for Purchase_InApp_Package A–F) | `FalconKitConfig.asset` | those conversion events not sent |
 Privacy policy for store / UMP message: `https://falcongames.com.vn/policy/en/privacy-policy.html`.
+
+Swap in the real ids (Unity closed; app id has `~`, units have `/` — KitSetup rejects a mix-up), then commit the config + settings:
+```
+unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -Extra '-admobAppId ca-app-pub-…~… -interstitial ca-app-pub-…/… -rewarded ca-app-pub-…/… -banner ca-app-pub-…/… -appOpen ca-app-pub-…/… -mrec ca-app-pub-…/…'
+```
+Log must show `[FalconKit] AdMob app id ca-app-pub-…` + one `[FalconKit] -<format> unit …` line per id. Test APKs still use Google's
+test units after this (never click real own ads); the store AAB build wraps `KitBuild.StoreBuildScope()`.
 
 ## What the game must call (everything else is automatic)
 | Game moment | Call |
@@ -109,7 +122,9 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 - App open only on resume (≥ `appOpenMinAwaySeconds` 120 s away, ≥ 60 s after the last fullscreen ad), never cold start (Falcon 37/42).
 - Test builds = Google test units (`useTestAdUnits` true by default). Store builds: wrap the build in
   `using (FalconKit.EditorTools.KitBuild.StoreBuildScope()) { … }` (real units, AF debug off, Purchase Connector live; throws on
-  missing units / sample app id). Build players only when the user asks.
+  missing units / sample app id). `KitBuildGuard` logs `[FalconKit] build: … ad units, AdMob app id …` on every Android build and fails
+  an AAB that would carry test ads (env `FALCONKIT_ALLOW_TEST_ADS=1` only for a deliberate internal-track test AAB). Build players
+  only when the user asks.
 - Force Update popup (FalconCore, remote keys `f_core_popupUpdate_minVersion_android` / `targetVersion_android`): the shipped prefab is
   Falcon's default; Falcon requires it re-skinned in the game theme (`Assets/Falcon/FalconCore/ForceUpdate/Resources/FalconPopupForceUpdate.prefab`,
   keep the script + fields; root Canvas sortingOrder 32000; close / DontDestroyOnLoad act on `transform.root`). Do it with a preview

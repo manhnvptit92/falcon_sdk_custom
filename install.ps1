@@ -151,9 +151,16 @@ $clash = Get-ChildItem (Join-Path $Project 'Assets') -Recurse -Include 'AppsFlye
     Where-Object { $_.FullName -notmatch '\\Assets\\(Falcon|AppsFlyer|FalconKit)\\' }
 foreach ($c in $clash) { Write-Warning "same assembly as a kit SDK, remove it (stub / old copy?): $($c.FullName)" }
 $oldDirs = 'Assets/GoogleMobileAds', 'Assets/Firebase', 'Assets/ExternalDependencyManager', 'Assets/MaxSdk', 'Assets/PlayServicesResolver'
-foreach ($d in $oldDirs) { if (Test-Path (Join-Path $Project $d)) { Write-Warning "$d exists: an old .unitypackage copy of an SDK the kit installs through UPM - remove it" } }
+foreach ($d in $oldDirs) {
+    $dir = Join-Path $Project $d
+    if (-not (Test-Path $dir)) { continue }
+    # The UPM GMA plugin itself keeps the AdMob app id in Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset: keep that one.
+    $other = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.FullName -notmatch '\\Resources\\GoogleMobileAdsSettings\.asset$' }
+    if ($d -ne 'Assets/GoogleMobileAds' -or $other) { Write-Warning "$d exists: an old .unitypackage copy of an SDK the kit installs through UPM - remove it (keep Resources/GoogleMobileAdsSettings.asset)" }
+}
 
 Write-Host ''
-Write-Host 'Next (see CLAUDE.md of the kit): open / batch the project with -buildTarget Android and run'
-Write-Host '  -executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine [-admobAppId ca-app-pub-...~...]'
-Write-Host 'then fill Assets/FalconKit_Game/Resources/FalconKitConfig.asset, drop google-services.json into Assets/, hook Track.* calls.'
+Write-Host 'Next (see CLAUDE.md of the kit): batch the project with -buildTarget Android and run'
+Write-Host '  -executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine        (no ids = Google TEST ads, fine to start)'
+Write-Host 'Falcon ids later: same call + -admobAppId ca-app-pub-...~... -interstitial/-rewarded/-banner/-appOpen/-mrec ca-app-pub-.../...'
+Write-Host 'Then drop google-services.json into Assets/ and hook the Track.* calls (CLAUDE.md table).'

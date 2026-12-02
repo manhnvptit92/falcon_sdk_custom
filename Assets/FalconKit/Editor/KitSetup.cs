@@ -10,7 +10,8 @@ namespace FalconKit.EditorTools
 {
 	/// <summary>
 	/// One idempotent setup of the Falcon stack in a game project. Menu Tools ▸ FalconKit ▸ Apply Setup; batch:
-	/// <c>-executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -buildTarget Android [-admobAppId ca-app-pub-...~...]</c>.
+	/// <c>-executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -buildTarget Android [-admobAppId ca-app-pub-...~...]
+	/// [-interstitial|-rewarded|-banner|-appOpen|-mrec ca-app-pub-.../...]</c> (= how Falcon's real ids go in; until then Google's test ads).
 	/// 1. Assets/FalconKit_Game/Resources/FalconKitConfig.asset (ad units + switches) if missing.
 	/// 2. AdMob app id into GoogleMobileAdsSettings (GMA writes it into the manifest; without one the app crashes at start, so Google's
 	///    sample app id is used until Falcon's is known).
@@ -61,6 +62,7 @@ namespace FalconKit.EditorTools
 		{
 			bool ok = true;
 			KitConfig config = EnsureConfig();
+			ok &= ApplyUnitArgs(config);
 			string[] empty = new[]
 			{
 				("interstitial", config.interstitialAndroid), ("rewarded", config.rewardedAndroid), ("banner", config.bannerAndroid),
@@ -116,6 +118,44 @@ namespace FalconKit.EditorTools
 			return ok;
 		}
 
+		/// <summary>Real AdMob units from the command line: -interstitial / -rewarded / -banner / -appOpen / -mrec ca-app-pub-…/…
+		/// (unit ids have '/', the app id has '~'). Test builds keep Google's test units (useTestAdUnits); the store build uses these.</summary>
+		private static bool ApplyUnitArgs(KitConfig config)
+		{
+			bool ok = true;
+			bool changed = false;
+			void Set(string arg, ref string field)
+			{
+				string value = GetArg(arg)?.Trim();
+				if (string.IsNullOrEmpty(value))
+				{
+					return;
+				}
+				if (!value.StartsWith("ca-app-pub-") || !value.Contains("/"))
+				{
+					Debug.LogError($"[FalconKit] {arg} '{value}' is not an AdMob ad unit id (ca-app-pub-…/…; the app id with '~' goes to -admobAppId)");
+					ok = false;
+					return;
+				}
+				if (field != value)
+				{
+					field = value;
+					changed = true;
+					Debug.Log($"[FalconKit] {arg} unit {value}");
+				}
+			}
+			Set("-interstitial", ref config.interstitialAndroid);
+			Set("-rewarded", ref config.rewardedAndroid);
+			Set("-banner", ref config.bannerAndroid);
+			Set("-appOpen", ref config.appOpenAndroid);
+			Set("-mrec", ref config.mrecAndroid);
+			if (changed)
+			{
+				EditorUtility.SetDirty(config);
+			}
+			return ok;
+		}
+
 		private static UnityEngine.Object GmaSettings()
 		{
 			Type type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("GoogleMobileAds.Editor.GoogleMobileAdsSettings", false))
@@ -139,6 +179,11 @@ namespace FalconKit.EditorTools
 			if (settings == null)
 			{
 				Debug.LogError("[FalconKit] GoogleMobileAdsSettings not found - is com.google.ads.mobile installed (install.ps1)?");
+				return false;
+			}
+			if (!string.IsNullOrWhiteSpace(appId) && (!appId.Trim().StartsWith("ca-app-pub-") || !appId.Contains("~")))
+			{
+				Debug.LogError($"[FalconKit] -admobAppId '{appId}' is not an AdMob app id (ca-app-pub-…~…; ad unit ids with '/' go to -interstitial …)");
 				return false;
 			}
 			SerializedObject serialized = new SerializedObject(settings);
