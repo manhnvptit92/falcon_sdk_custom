@@ -1,0 +1,20 @@
+{
+    "name": "FalconKit",
+    "rootNamespace": "FalconKit",
+    "references": [
+        "Falcon",
+        "AppsFlyer",
+        "Google.Play.Review",
+        "Google.Play.Common",
+        "Google.Play.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

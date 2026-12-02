@@ -1,0 +1,106 @@
+using UnityEngine;
+
+namespace FalconKit
+{
+	/// <summary>
+	/// Ids + switches of the Falcon publisher stack, one asset per game: Assets/FalconKit_Game/Resources/FalconKitConfig.asset
+	/// (created by Tools ▸ FalconKit ▸ Apply Setup; kept outside Assets/FalconKit so a kit update never overwrites it).
+	/// Other ids live where their SDK reads them: AdMob app id in GoogleMobileAdsSettings (written by the setup), AppsFlyer dev key in
+	/// Assets/AppsFlyer/Resources/AppsFlyerSettings.asset (read by Falcon's FalconAppsFlyerAndAdjust), Firebase in Assets/google-services.json.
+	/// An empty ad unit switches that format off; the game still runs.
+	/// </summary>
+	[CreateAssetMenu(menuName = "FalconKit/Config", fileName = "FalconKitConfig")]
+	public class KitConfig : ScriptableObject
+	{
+		public const string ResourcePath = "FalconKitConfig";
+
+		// Google's sample units (Android). Test / cheat builds must use these: live units must not be shown / clicked on own devices.
+		public const string TestInterstitial = "ca-app-pub-3940256099942544/1033173712";
+		public const string TestRewarded = "ca-app-pub-3940256099942544/5224354917";
+		public const string TestBanner = "ca-app-pub-3940256099942544/9214589741";
+		public const string TestCollapsibleBanner = "ca-app-pub-3940256099942544/2014213617";
+		public const string TestAppOpen = "ca-app-pub-3940256099942544/9257395921";
+		public const string TestMrec = "ca-app-pub-3940256099942544/6300978111";
+
+		[Header("AdMob ad units (Android, real ids from Falcon). Empty = format off")]
+		public string interstitialAndroid = "";
+		public string rewardedAndroid = "";
+		[Tooltip("Anchored adaptive banner at the bottom (also used for collapsible requests).")]
+		public string bannerAndroid = "";
+		[Tooltip("Shown only when the player comes back to the game, never on a cold start (Falcon checklist 37 / 42).")]
+		public string appOpenAndroid = "";
+		[Tooltip("300x250 MREC (Falcon checklist 44): loading screens, popups with room (settings ...).")]
+		public string mrecAndroid = "";
+		[Tooltip("On = Google's TEST units instead of the real ones above (test / cheat APKs). The store build turns it off (KitBuild.ApplyStoreBuild).")]
+		public bool useTestAdUnits = true;
+
+		public string InterstitialUnit => useTestAdUnits ? TestInterstitial : interstitialAndroid;
+		public string RewardedUnit => useTestAdUnits ? TestRewarded : rewardedAndroid;
+		public string BannerUnit => useTestAdUnits ? TestBanner : bannerAndroid;
+		public string CollapsibleBannerUnit => useTestAdUnits ? TestCollapsibleBanner : bannerAndroid;
+		public string AppOpenUnit => useTestAdUnits ? TestAppOpen : appOpenAndroid;
+		public string MrecUnit => useTestAdUnits ? TestMrec : mrecAndroid;
+
+		[Header("Ads")]
+		[Tooltip("Off = no ad SDK calls at all (rewarded reports 'not ready'). The CMP then counts as answered so tracking still starts.")]
+		public bool adsEnabled = true;
+		[Tooltip("Start the stack (UMP -> AdMob -> AppsFlyer / Firebase) by itself after the first scene loads. Off = call Kit.Start() yourself.")]
+		public bool autoStart = true;
+		[Tooltip("Open AdMob's Ad Inspector after init (registered test devices only).")]
+		public bool openAdInspector;
+		[Tooltip("Hashed test device ids (logcat: \"Use RequestConfiguration.Builder().setTestDeviceIds\").")]
+		public string[] admobTestDeviceIds = new string[0];
+		[Tooltip("UMP test: behave as if the device were in the EEA (GDPR form shows). Test devices only.")]
+		public bool umpDebugAsEea;
+		[Tooltip("Seconds before the first retry after a failed load; doubles up to retryMaxDelay.")]
+		public float retryBaseDelay = 4f;
+		public float retryMaxDelay = 64f;
+		[Tooltip("App open when the player returns after at least appOpenMinAwaySeconds in the background.")]
+		public bool appOpenOnResume = true;
+		public float appOpenMinAwaySeconds = 120f;
+		[Tooltip("No app open within this many seconds after any fullscreen ad closed.")]
+		public float appOpenMinGapSeconds = 60f;
+		[Tooltip("ShowBanner(collapsible: true) really asks for a collapsible banner at most once per this many seconds (Falcon: every 3-5 min).")]
+		public float collapsibleBannerInterval = 180f;
+
+		[Header("Tracking")]
+		public bool firebaseEnabled = true;
+		[Tooltip("AppsFlyer SDK debug log (logcat). The store build turns it off.")]
+		public bool appsFlyerDebug = true;
+		[Tooltip("AppsFlyer Purchase Connector (ROI360, Falcon checklist 7): AppsFlyer validates Google Play purchases and sends af_purchase itself; the game's own af_purchase is then dropped. Off = manual af_purchase.")]
+		public bool purchaseConnectorEnabled = true;
+		[Tooltip("Purchase Connector sandbox (test purchases). The store build turns it off.")]
+		public bool purchaseConnectorSandbox = true;
+		[Tooltip("Editor / PC: print every event to the Console (nothing is sent).")]
+		public bool logEventsInEditor = true;
+		[Tooltip("level_start_N / level_complete_N are sent up to this level (Firebase allows 500 distinct event names).")]
+		public int levelEventCap = 200;
+		[Tooltip("af_purchase price / revenue = local price x this (Falcon 'MMP Events': x 0.63).")]
+		public float iapNetRevenueShare = 0.63f;
+		[Tooltip("Product ids of Falcon's conversion events Purchase_InApp_Package A..F (Firebase event2), in that order.")]
+		public string[] purchasePackages = new string[0];
+
+		private static KitConfig _cached;
+
+		public static KitConfig Load()
+		{
+			if (_cached != null)
+			{
+				return _cached;
+			}
+			_cached = Resources.Load<KitConfig>(ResourcePath);
+			if (_cached == null)
+			{
+				Debug.LogWarning("[FalconKit] Resources/" + ResourcePath + ".asset missing (Tools > FalconKit > Apply Setup) - defaults used.");
+				_cached = CreateInstance<KitConfig>();
+			}
+			return _cached;
+		}
+
+		/// <summary>Tests: use this config instead of the asset (null = reload the asset).</summary>
+		public static void OverrideForTests(KitConfig config)
+		{
+			_cached = config;
+		}
+	}
+}

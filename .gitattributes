@@ -1,0 +1,7 @@
+# byte-exact copies of SDK files (no line-ending conversion)
+* -text
+*.tgz filter=lfs diff=lfs merge=lfs -text
+*.png filter=lfs diff=lfs merge=lfs -text
+*.winmd filter=lfs diff=lfs merge=lfs -text
+*.pri filter=lfs diff=lfs merge=lfs -text
+Assets/AppsFlyer/Mac/AppsFlyerBundle.bundle/Contents/MacOS/AppsFlyerBundle filter=lfs diff=lfs merge=lfs -text

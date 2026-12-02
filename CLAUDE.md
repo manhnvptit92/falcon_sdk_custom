@@ -1,0 +1,136 @@
+# FalconKit — Falcon publisher SDK stack for Unity games (read fully before touching ads / tracking)
+
+Reusable copy of what RobotRacing (falcon_sdk) and IdleClicker (falcon_sdk) built by hand: CMP → AdMob → AppsFlyer (via Falcon) →
+Firebase → Falcon data4game logs + remote config, wired the way Falcon's checklist ("Hướng Dẫn Tích Hợp" 11.11.25) and event sheet
+want. Game code calls `KitAds` / `Track` / `KitRemoteConfig`; the kit fans out to every SDK.
+Reference integration: `D:/UnityProject/BreakAnEgg/Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs` (adapter onto a
+game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.0.0. Android first; iOS paths compile but are untested.
+
+## Contents (versions are pinned — do not "upgrade" casually)
+| Part | Version | Where |
+|---|---|---|
+| Falcon Core + Analytics | 3.2.2 + 3.1.10, own asmdefs (`Falcon`, `Falcon.Editor`), Force Update language asset fixed | `Assets/Falcon` |
+| Falcon AppsFlyer add-on | `FalconAppsFlyerAndAdjust` (Appsflyer-10-09-2025 package) | `Assets/Falcon/FalconAnalytics/Scripts` |
+| AppsFlyer Unity | **6.18.1** (rule: ≥ 6.17.9, **never 7.x** — breaks Falcon's bridge; never a UPM git package) + Purchase Connector 2.2.0 | `Assets/AppsFlyer` |
+| Google Mobile Ads + UMP | 11.5.0 (OpenUPM) | manifest |
+| EDM4U | 1.2.189 (OpenUPM) | manifest |
+| Firebase app / analytics / crashlytics / messaging | 13.12.0 tgz | `Packages/*.tgz` |
+| Play common / core / review | 1.9.2 / 1.8.5 / 1.8.3 tgz | `Packages/*.tgz` |
+| AdMob mediation adapters (optional `-Adapters`) | applovin 8.7.7, bidmachine 1.5.3, bigo 3.1.0, dtexchange 3.7.0, inmobi 5.4.1, ironsource 4.9.0, liftoffmonetize 5.7.10, metaaudiencenetwork 3.20.1, mintegral 2.2.7, moloco 3.11.0, pangle 7.3.0, unity 3.22.0 | manifest |
+| Kit code | runtime `FalconKit`, editor `FalconKit.Editor`, tests `FalconKit.Tests` | `Assets/FalconKit` |
+
+Remote config is Falcon's (data4game), not Firebase's (RobotRacing user 2026-11-18). No MAX / LevelPlay / Adjust here: Falcon's sheet
+says the mediation is agreed per game; RobotRacing + IdleClicker chose AdMob. Ask the user before switching.
+
+## Install into a game (Unity closed; works on PC 2 too — PowerShell only)
+```
+git clone https://gitlab.com/manhnvptit9.2/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull)
+powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Adapters] [-Update]
+unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine [-Extra '-admobAppId ca-app-pub-…~…']
+unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 tests, must pass)
+```
+- `install.ps1`: copies `Assets/Falcon|AppsFlyer|FalconKit` (+ .meta = same GUIDs everywhere) and the tgz, adds deps + OpenUPM
+  scoped registry to `Packages/manifest.json`, `USE_APPSFLYER` to Android / iPhone / Standalone defines (without it the Falcon assembly
+  does not compile and Unity cannot even run the setup), `*.tgz` to LFS if the repo uses LFS. Warns about stub / duplicate
+  `AppsFlyer*.dll`, `Firebase*.dll`, `GoogleMobileAds*.dll`, `Google.Play.*.dll` (decompiled rebuilds ship dummies: delete them) and
+  old `Assets/GoogleMobileAds|Firebase|ExternalDependencyManager` copies. `-Update` keeps `AppsFlyerSettings.asset` and the game's
+  themed `FalconPopupForceUpdate.prefab`.
+- `KitSetup` (also menu Tools ▸ FalconKit ▸ Apply Setup): creates `Assets/FalconKit_Game/Resources/FalconKitConfig.asset`, AdMob app id
+  into GoogleMobileAdsSettings (Google's sample id until Falcon's is passed — GMA crashes at launch with none), Gradle templates
+  (`Assets/Plugins/Android/mainTemplate.gradle`, `gradleTemplate.properties`, `settingsTemplate.gradle`; Unity 2022 also gets the R8 /
+  androidx.browser fixes), EDM4U resolve. Checks dev key, google-services.json package, Unity splash logo. Idempotent.
+- Back up `Packages/manifest.json`, `packages-lock.json`, `ProjectSettings/ProjectSettings.asset` into the project's `_Backup` first.
+
+## Per-game ids — ask the user (they come from Falcon); never invent them
+| Id | Where | Without it |
+|---|---|---|
+| AdMob app id `ca-app-pub-…~…` | `-admobAppId` of KitSetup → GoogleMobileAdsSettings | Google sample id (test builds only) |
+| AdMob units: inter, rewarded, banner, app open, mrec | `FalconKitConfig.asset` (`*Android`) | format off in store builds; test builds use Google test units (`useTestAdUnits`) |
+| AppsFlyer dev key | `Assets/AppsFlyer/Resources/AppsFlyerSettings.asset` — already Falcon's account key (sheet row 5); same for all Falcon games | AppsFlyer off |
+| `google-services.json` | `Assets/` (package must match) | Firebase off |
+| Package name, game on data4game dashboard (checklist 50, done by Falcon / user by hand) | Player settings | Falcon logs answer "Package not exist" |
+| `purchasePackages` (product ids for Purchase_InApp_Package A–F) | `FalconKitConfig.asset` | those conversion events not sent |
+Privacy policy for store / UMP message: `https://falcongames.com.vn/policy/en/privacy-policy.html`.
+
+## What the game must call (everything else is automatic)
+| Game moment | Call |
+|---|---|
+| Boot (first scene) | `Kit.LevelProvider = () => <current progress level, 1-based>;` (Kit.Start runs itself after the first scene; `autoStart` off → call `Kit.Start()`) |
+| First loading screen gone | `Track.LoadingFinish()` (`loading_start` is automatic) |
+| Level start / win / lose | `Track.LevelStart(n)`, `Track.LevelComplete(n, score)`, `Track.LevelFail(n)`; side modes (boss, challenge, minigame) pass `mode: "boss"` |
+| First tutorial done | `Track.TutorialComplete("1")` |
+| Milestone (boss, world, chapter) | `Track.Achievement("boss_3")` (once per id) |
+| Popup / button / object shown | `Track.Impression("Popup_Shop")` → `impression_Popup_Shop` |
+| Soft currency in / out | `Track.Earn("Gem", 50, "daily_reward")`, `Track.Spend("Gem", 30, "skin_12")` |
+| IAP button pressed | `Track.PurchaseStart(productId, where)` (also suppresses the resume app open) |
+| IAP delivered (once per transaction) | `Track.Purchase(productId, product.metadata.localizedPrice, isoCurrencyCode, product.receipt, transactionID, where, usdCatalogPrice)` |
+| No Ads bought / loaded at boot | `KitAds.AdsRemoved = true` (rewarded keeps working) |
+| Show rewarded | `KitAds.ShowRewarded("x2_coins", ok => { if (ok) Give(); else Toast("No ad available"); })` — check `KitAds.IsRewardedReady` to grey the button |
+| Show interstitial | game pacing or `if (KitPacing.InterstitialAllowed(passedLevel, out _)) KitAds.ShowInterstitial("win", Continue);` — onClosed always runs once |
+| Banner | `KitAds.ShowBanner(collapsible: true/false)`, `KitAds.HideBanner()`, move HUD up by `KitAds.BannerHeightPixels` |
+| MREC 300×250 (loading, settings popup) | `KitAds.ShowMrec("settings", screenRect)` each frame / on open, `KitAds.HideMrec()` |
+| Opening store page / external link | `KitAds.SuppressNextAppOpen()` |
+| Settings "Privacy" button | visible only if `KitAds.PrivacyOptionsRequired`; click → `KitAds.ShowPrivacyOptions()` |
+| Rate Us (game-themed popup) | `if (KitReview.ShouldOffer(level)) { show popup; KitReview.MarkOffered(); }` 5★ → `KitReview.Request()`; `KitReview.LogRating(stars)` |
+| No-internet popup (game-themed) | if `KitNetwork.PopupEnabled`: `KitNetwork.CheckOnline(ok => …)` every 5–15 s, block play while false |
+| Any other game event | `Track.Event("name", "key", value, …)` (Firebase only, name cleaned) |
+| Remote config value | `KitRemoteConfig.GetLong/GetBool/GetString/GetJson(key, default)`, `KitRemoteConfig.Updated += …` |
+
+Placements: short snake_case names of WHERE (`win`, `lose`, `x2_coins`, `revive`, `popup_shop`) — they become event names.
+A game that already has its own ads / analytics facade: write an adapter like BreakAnEgg's `FalconBridge` instead of editing call sites.
+
+## Events the kit sends (names verbatim from Falcon's sheets — never rename / "fix" spelling)
+- Firebase: `loading_start`, `loading_finish`, `level_start` {level}, `level_complete` {level, timeplayed}, `level_fail` {level, failcount},
+  `game_level_start|complete|fail` {game_level}, `level_start_N` / `level_complete_N` (N ≤ `levelEventCap` 200), `mode_start` / `mode_end`,
+  `tutorial_complete`, `impression_*`, `earn_virtual_currency` / `spend_virtual_currency`, `iap_start`, `app_review` {rating};
+  ads: `ad_interstitial_{placement}`, `ad_inter_show` {placement}, `ad_inter_load_success|load_fail|show_fail|click`,
+  `ad_rewarded_{placement}`, `ads_reward_load|load_fail|show_success|show_fail|click|complete`, `ad_app_open_show`, `ad_impression`
+  {ad_platform AdMob, ad_source, ad_unit_name, ad_format, placement, value, currency}; user properties `retent_type`, `days_played`,
+  `paying_type`, `level`; conversions tab "Firebase event2" (`KitConversions`: Ad_Views_Reward_5…, inters_5…, LTV_D1_*, IAP_D1_*,
+  Retention_D1/D2/D7, Complete_Level_5…30, Level_Lose_N + `Leve_Lose_20` typo kept, Purchase_InApp_Package_A–F, Complete_Level_Truoc_khi_nap_tien).
+- AppsFlyer: `af_inters_show` / `af_rewarded_show` (when the SDK's show is called — ad ready), `af_inters_displayed` /
+  `af_rewarded_displayed` (opened), all {af_level}; `af_level_achieved` {af_level, af_score}; `af_tutorial_completion`;
+  `af_achievement_unlocked` {content_id, af_level}; `af_purchase` {af_content_id, af_currency_code, af_quantity, af_purchase_price =
+  local × 0.63, af_order_id = GPA order, af_revenue, af_currency} only when the Purchase Connector is NOT active; ad revenue
+  `logAdRevenue` (MediationNetwork.GoogleAdMob, network = winning source). customer_user_id = Falcon DeviceId.
+- Falcon data4game: Level log (Pass/Fail, difficulty, duration), Funnel "level" (step = level − 1, in order, once), Ads log
+  (Interstitial on display, Reward on reward, AppOpen), In-app log (order id + purchase token from the receipt), Resource log,
+  Session log ("main" per foreground session; adapters may add per-mode sessions). Editor never uploads.
+- Not ready ≠ show: when nothing is loaded the kit sends `ad_inter_show_fail` / `ads_reward_show_fail` {reason not_ready} and NO
+  af_*_show (RobotRacing sent af_inters_show before the ready check → publisher saw show ≫ displayed, 2026-11-11).
+
+## Rules that cost weeks before (RobotRacing 2026-10-14 → 10-27, `C:/Users/Admin/.claude/notes/falcon-sdk-appsflyer.md`)
+- AppsFlyer ONLY through Falcon's bridge: `FalconAppsFlyerAndAdjust.StartSDK()` (KitAppsFlyer does it). Never `AppsFlyer.startSDK()`
+  yourself, never a second AppsFlyer init, never AppsFlyer 7.x / UPM git. `USE_APPSFLYER` on every target.
+- CMP first (user rule): UMP → then AppsFlyer, Firebase Analytics / Messaging (manifest flags off until then: `KitAndroidManifest`),
+  MobileAds.Initialize. Crashlytics may start before.
+- setCustomerUserId(Falcon DeviceId) after init, before start (Falcon's own call is a no-op).
+- Revenue: AdMob micros × 0.000001, numbers with `.` (Kit.Num, InvariantCulture).
+- App open only on resume (≥ `appOpenMinAwaySeconds` 120 s away, ≥ 60 s after the last fullscreen ad), never cold start (Falcon 37/42).
+- Test builds = Google test units (`useTestAdUnits` true by default). Store builds: wrap the build in
+  `using (FalconKit.EditorTools.KitBuild.StoreBuildScope()) { … }` (real units, AF debug off, Purchase Connector live; throws on
+  missing units / sample app id). Build players only when the user asks.
+- Force Update popup (FalconCore, remote keys `f_core_popupUpdate_minVersion_android` / `targetVersion_android`): the shipped prefab is
+  Falcon's default; Falcon requires it re-skinned in the game theme (`Assets/Falcon/FalconCore/ForceUpdate/Resources/FalconPopupForceUpdate.prefab`,
+  keep the script + fields; root Canvas sortingOrder 32000; close / DontDestroyOnLoad act on `transform.root`). Do it with a preview
+  first (visual change rule).
+- Splash: only Falcon's logo or none (checklist 57).
+- Web / console side is the user's / Falcon's: data4game dashboard entry, AdMob GDPR message (UMP "no form configured" error = none
+  published), AdMob ↔ Firebase link, ROI360 (service account + RTDN, sheet "Tích hợp ROI 360 AF"), mediation groups + app-ads.txt.
+- Pangle creatives can crash with `hardwareAccelerated=false` on Unity's activity (RobotRacing) — watch logcat if Pangle is on.
+- PlayerPrefs keys used by the kit start with `fk_`.
+
+## Verify (say "editor only" vs "device" when reporting)
+- Editor: `[FalconKit] 1.0.0 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
+  grants, interstitial "shows" instantly) so call sites can be exercised in PlayMode tests.
+- Device / emulator logcat (`-s Unity`), in order: `[Consent] CMP done` → `[Ads] MobileAds initialized` + one `adapter …` line per network
+  → `[AppsFlyer] Started via Falcon - AppsFlyer ID …, SDK 6.18.1` → Falcon `------conversionData : {"af_status":"Organic"…}` (= server
+  accepted app + dev key; 404 = app unknown to Falcon's AppsFlyer) → `[Firebase] Analytics / Messaging on after the CMP` →
+  `[RemoteConfig] Falcon (cache|download)`. Emulator recipe + `appsflyer-data.xml sentSuccessfully` check: falcon-sdk-appsflyer.md.
+- Static: APK `assets/bin/Data/Managed/Metadata/global-metadata.dat` contains `FalconAppsFlyerAndAdjust`; dex has
+  `com/appsflyer/unity/AppsFlyerAndroidWrapper`, no `AppsFlyerRPCBridge` (7.x); manifest has `firebase_analytics_collection_enabled=false`.
+
+## Changing the kit
+Edit here (`D:/UnityProject/falcon_sdk_custom`), copy into the game with `install.ps1 -Update`, compile + run `FalconKit.Tests` in that
+game, then commit + push this repo (user asked 2026-12-02: the kit lives here so other sessions reuse it). New files under
+`Assets/FalconKit` need their `.meta` copied back from the game after Unity imported them (fixed GUIDs across games).
