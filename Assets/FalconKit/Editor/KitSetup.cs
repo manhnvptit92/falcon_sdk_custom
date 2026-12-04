@@ -557,8 +557,16 @@ namespace FalconKit.EditorTools
 
 			public void Dispose()
 			{
-				EditorJsonUtility.FromJsonOverwrite(_json, _config);
-				EditorUtility.SetDirty(_config);
+				// BuildPipeline.BuildPlayer can unload the asset: the reference is then a destroyed object (== null) and
+				// FromJsonOverwrite throws, leaving the store values (real units, AppsFlyer debug off) in the config.
+				KitConfig config = _config != null ? _config : AssetDatabase.LoadAssetAtPath<KitConfig>(KitSetup.ConfigPath);
+				if (config == null)
+				{
+					Debug.LogError("[FalconKit] could not restore " + KitSetup.ConfigPath + " after the store build (asset missing).");
+					return;
+				}
+				EditorJsonUtility.FromJsonOverwrite(_json, config);
+				EditorUtility.SetDirty(config);
 				AssetDatabase.SaveAssets();
 				Debug.Log("[FalconKit] config restored after the store build.");
 			}

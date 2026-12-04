@@ -4,7 +4,7 @@ Reusable copy of what RobotRacing (falcon_sdk) and IdleClicker (falcon_sdk) buil
 Firebase → Falcon data4game logs + remote config, wired the way Falcon's checklist ("Hướng Dẫn Tích Hợp" 11.11.25) and event sheet
 want. Game code calls `KitAds` / `Track` / `KitRemoteConfig`; the kit fans out to every SDK.
 Reference integration: `D:/UnityProject/BreakAnEgg/Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs` (adapter onto a
-game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.1.1. Android first; iOS paths compile but are untested.
+game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.1.2. Android first; iOS paths compile but are untested.
 
 **Ads are TEST by default (user 2026-12-02: "để ID test, các phiên khác import vào có ads test luôn, sau thay ID là được").** After
 install + setup a game shows Google's test ads at once (sample AdMob app id + test units, `useTestAdUnits` on) — no ids needed to
@@ -142,7 +142,10 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 - AppsFlyer ONLY through Falcon's bridge: `FalconAppsFlyerAndAdjust.StartSDK()` (KitAppsFlyer does it). Never `AppsFlyer.startSDK()`
   yourself, never a second AppsFlyer init, never AppsFlyer 7.x / UPM git. `USE_APPSFLYER` on every target.
 - CMP first (user rule): UMP → then AppsFlyer, Firebase Analytics / Messaging (manifest flags off until then: `KitAndroidManifest`),
-  MobileAds.Initialize. Crashlytics may start before.
+  MobileAds.Initialize. Crashlytics may start before, but NEVER before `FirebaseApp.DefaultInstance` exists: one early Crashlytics call
+  (even `SetCustomKey`) breaks its type initializer and turns ALL Firebase off ("Crashlytics initialization failed", "app measurement
+  is disabled"; Pet Escape 2026-12-04, fixed in 1.1.2: `KitFirebase.SetCrashKey` holds keys until the app exists). Game code must use
+  `KitFirebase.SetCrashKey`, never `Firebase.Crashlytics` directly.
 - setCustomerUserId(Falcon DeviceId) after init, before start (Falcon's own call is a no-op).
 - Revenue: AdMob micros × 0.000001, numbers with `.` (Kit.Num, InvariantCulture).
 - App open only on resume (≥ `appOpenMinAwaySeconds` 120 s away, ≥ 60 s after the last fullscreen ad), never cold start (Falcon 37/42).
@@ -162,7 +165,7 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 - PlayerPrefs keys used by the kit start with `fk_`.
 
 ## Verify (say "editor only" vs "device" when reporting)
-- Editor: `[FalconKit] 1.1.1 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
+- Editor: `[FalconKit] 1.1.2 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
   grants, interstitial "shows" instantly) so call sites can be exercised in PlayMode tests.
 - Device / emulator logcat (`-s Unity`), in order: `[Consent] CMP done` → `[Ads] MobileAds initialized` + one `adapter …` line per network
   → `[AppsFlyer] Started via Falcon - AppsFlyer ID …, SDK 6.18.1` → Falcon `------conversionData : {"af_status":"Organic"…}` (= server

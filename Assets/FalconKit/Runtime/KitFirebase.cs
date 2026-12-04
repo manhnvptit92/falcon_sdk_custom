@@ -30,10 +30,18 @@ namespace FalconKit
 		private static readonly List<Action> Pending = new List<Action>();
 		private const int MaxPending = 200;
 
+		// Crashlytics must not be touched before FirebaseApp.DefaultInstance exists: its static PlatformAccessor then throws once and the
+		// type stays broken, so creating the app later fails too ("Crashlytics initialization failed") and ALL of Firebase is off
+		// (Analytics "app measurement is disabled", no Crashlytics, no Messaging). Seen on Pet Escape 2026-12-04 (Track sets the level key at Kit.Start).
+		private static bool _appReady;
+		private static readonly Dictionary<string, string> PendingCrashKeys = new Dictionary<string, string>();
+
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 		private static void ResetStatics()
 		{
 			Ready = false;
+			_appReady = false;
+			PendingCrashKeys.Clear();
 			MessagingToken = null;
 			TokenReceived = null;
 			Pending.Clear();
@@ -65,6 +73,12 @@ namespace FalconKit
 					return;
 				}
 				Crashlytics.ReportUncaughtExceptionsAsFatal = true;
+				_appReady = true;
+				foreach (KeyValuePair<string, string> pair in PendingCrashKeys)
+				{
+					Run(() => Crashlytics.SetCustomKey(pair.Key, pair.Value));
+				}
+				PendingCrashKeys.Clear();
 				if (!KitConsent.Resolved)
 				{
 					Debug.Log("[Firebase] Waiting for the CMP before Analytics / Messaging.");
@@ -200,9 +214,17 @@ namespace FalconKit
 		public static void SetCrashKey(string key, string value)
 		{
 #if UNITY_ANDROID || UNITY_IOS
-			if (Kit.OnDevice)
+			if (!Kit.OnDevice)
+			{
+				return;
+			}
+			if (_appReady)
 			{
 				Run(() => Crashlytics.SetCustomKey(key, value ?? ""));
+			}
+			else if (PendingCrashKeys.Count < MaxPending || PendingCrashKeys.ContainsKey(key))
+			{
+				PendingCrashKeys[key] = value ?? "";
 			}
 #endif
 		}
