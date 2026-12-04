@@ -229,6 +229,7 @@ ROI360 (tab 11); "Ad Break" (tab "Định dạng quảng cáo") = an interstitia
 
 ## Changing the kit
 Edit here (`D:/UnityProject/falcon_sdk_custom`), copy into the game with `install.ps1 -Update`, compile + run `FalconKit.Tests` in that
-game, then commit + push to GitHub: `git push github main` (`github` = PUBLIC repo the company's PCs clone, 2026-12-04: never commit
-ids / keys here, except the AppsFlyer dev key the user chose to ship). GitLab `origin` = old history, diverged (protected main refused the force-push) - do not push there (user asked 2026-12-02: the kit lives here so other sessions reuse it). New files under
+game, then commit + push to BOTH remotes: `git push github main && git push origin main` (`github` = PUBLIC repo the company's PCs
+clone, 2026-12-04: never commit ids / keys here, except the AppsFlyer dev key the user chose to ship; GitLab `origin` = private
+mirror, force-pushed to the cleaned history 2026-12-04 at the user's request, so both have the same commits). New files under
 `Assets/FalconKit` need their `.meta` copied back from the game after Unity imported them (fixed GUIDs across games).
