@@ -21,12 +21,32 @@ và remote config. Có sẵn các event theo tài liệu Falcon.
   Code trong game giống hệt nhau ở cả 2 kiểu (`KitAds.ShowRewarded`, `KitAds.ShowInterstitial`, `KitAds.ShowBanner` …).
 - Game đã lắp mẫu: Break An Egg (`Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs`).
 
+## Tài liệu gốc của Falcon
+- Checklist tích hợp (mỗi mục có link hướng dẫn riêng): [sheet, tab "Hướng Dẫn Tích Hợp"](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=196627907).
+  Cùng file có các tab:
+  - [Yêu Cầu Resource](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=253462635)
+  - [Firebase Remote Config](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=603846270)
+  - [Định dạng quảng cáo](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=916165339)
+  - [Push Notication](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=1339461970)
+  - [IAP lên Data4game](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=1149473105)
+  - [ROI 360 AF](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=1129398418)
+  - [Change Log](https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit#gid=174434969)
+- Danh sách event: [sheet event](https://docs.google.com/spreadsheets/d/1irhRmzlWOuxYDBF2N8FbgLjWwFQotDteV6_ik4e9YDA/edit). Gồm Firebase Events,
+  [MMP Events](https://docs.google.com/spreadsheets/d/1irhRmzlWOuxYDBF2N8FbgLjWwFQotDteV6_ik4e9YDA/edit#gid=1353709563), User Properties,
+  Notification, App Review rating và [Firebase event2](https://docs.google.com/spreadsheets/d/1irhRmzlWOuxYDBF2N8FbgLjWwFQotDteV6_ik4e9YDA/edit#gid=285996286).
+- Tài liệu Falcon SDK (Core, Analytics, Force Update, thêm game vào dashboard, log revenue): https://falcon-game-studio.gitbook.io/falcon-bigdata-1/
+- Creatives: [yêu cầu resource + APK cheat](https://docs.google.com/document/d/11OQC80SM379MQe0Am75b2B3o8nFG0gPE9ZSuGh_Teik/edit),
+  [yêu cầu code Unity cho playable ads](https://docs.google.com/document/d/1bMR4x9rpAS7FnLnQBCXxCWQYewORgc1pf3i_MnmN-Vs/edit).
+- Falcon có thể sửa sheet bất cứ lúc nào: trước khi làm một mục, xem lại sheet gốc và tab Change Log.
+
 ## Việc còn phải làm theo tài liệu Falcon (sheet "Hướng Dẫn Tích Hợp", kiểm tra 04/12/2026)
 Chi tiết từng mục (số thứ tự theo sheet): [CLAUDE.md](CLAUDE.md), phần "Falcon checklist: still to do".
 - **Kit chưa có:**
-  - APS (Amazon) cho banner và MREC của MAX (mục 35). Cần APS app id và slot id từ Falcon.
-  - Quảng cáo Native (mục 43).
-  - Kiểm tra bản quyền Google LVL (mục 8).
+  - APS (Amazon) cho banner và MREC của MAX (mục 35, [hướng dẫn](https://docs.google.com/document/d/1dwBm98yf6yhRL8CA2PO8cp8Jk9kw_EPble7qNUi_iWs/edit)).
+    Cần APS app id và slot id từ Falcon.
+  - Quảng cáo Native (mục 43, [hướng dẫn](https://developers.google.com/admob/unity/native)).
+  - Google LVL cho AppsFlyer (mục 8, [hướng dẫn](https://support.appsflyer.com/hc/en-us/articles/17329535522961-Implement-Google-License-Verification-Library-LVL)).
+    Dùng để AppsFlyer xác thực lượt cài, không phải để chặn bản lậu.
   - Thông báo nhắc người chơi quay lại theo sheet "Push Notication" (phần thưởng hằng ngày, lâu không vào game, sự kiện, giảm giá).
   - Chưa chạy thử MAX trên máy thật.
   - Chưa làm phần iOS (ATT, SKAdNetwork trong Info.plist, copied postback, popup thông báo, icon Xcode).

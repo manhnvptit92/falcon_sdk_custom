@@ -175,31 +175,51 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 - Static: APK `assets/bin/Data/Managed/Metadata/global-metadata.dat` contains `FalconAppsFlyerAndAdjust`; dex has
   `com/appsflyer/unity/AppsFlyerAndroidWrapper`, no `AppsFlyerRPCBridge` (7.x); manifest has `firebase_analytics_collection_enabled=false`.
 
+## Falcon's original documents (shared by Falcon, open to anyone with the link)
+- **Integration checklist** (sheet): https://docs.google.com/spreadsheets/d/1kfKfFBi6lND3r4GvkgWnLkqsUDNbyjqaLRJSfUJLNRQ/edit — tabs
+  (append `#gid=…`): "Hướng Dẫn Tích Hợp" `196627907` (THE checklist, numbered items + one guide link per item), "Yêu Cầu Resource"
+  `253462635`, "Firebase Remote Config" `603846270`, "Định dạng quảng cáo" `916165339`, "Push Notication" `1339461970`,
+  "Hướng dẫn cấu hình IAP lên Data4game" `1149473105`, "Tích hợp ROI 360 AF" `1129398418`, "Tích hợp gadsme + Odeeo" `571557550`,
+  "Change Log" `174434969`, "Quy Trình Làm Việc" `1570653168`, "Intergrate Process_EN" `1886852753`.
+- **Event spec** (sheet): https://docs.google.com/spreadsheets/d/1irhRmzlWOuxYDBF2N8FbgLjWwFQotDteV6_ik4e9YDA/edit — tabs "Firebase
+  Events" `0`, "MMP Events" `1353709563`, "User Properties" `1335514141`, "Notification" `1188675572`, "App Review rating"
+  `1578399632`, "Firebase event2" `285996286` (conversions).
+- **Falcon SDK docs** (GitBook): https://falcon-game-studio.gitbook.io/falcon-bigdata-1/ — add the game to the dashboard
+  `…/v/vietnamese/huong-dan-chung/huong-dan-them-game`, get the fkey `…/general-guide/how-to-get-fkey`, log revenue to Firebase + MMP
+  `…/vietnamese/huong-dan-chung/huong-dan-log-revenue-len-firebase-app`, Analytics log functions
+  `…/vietnamese/falcon-analytics/1.-cac-ham-log-co-ban`, Core setup + Force Update `…/v/vietnamese/sdk-2.2.x-ban-moi/i.-falcon-core/`.
+- **Creatives**: resources + cheat APK requirements https://docs.google.com/document/d/11OQC80SM379MQe0Am75b2B3o8nFG0gPE9ZSuGh_Teik/edit,
+  Unity code for playable ads https://docs.google.com/document/d/1bMR4x9rpAS7FnLnQBCXxCWQYewORgc1pf3i_MnmN-Vs/edit.
+- Local export (2026-10-15, may be older than the live sheet): `D:/UnityBuildCache/falcon_doc2/` (`checklist/sheet03.txt` = "Hướng Dẫn
+  Tích Hợp" as text, `checklist.xlsx` keeps every per-item guide link). The sheet also holds Falcon's AppsFlyer dev key (row 5)
+  and MAX SDK key (row 33).
+
 ## Falcon checklist: still to do (audited 2026-12-04)
-Source: Falcon's sheet "Hướng Dẫn Tích Hợp" (update 11.11.25) + the other tabs; local export `D:/UnityBuildCache/falcon_doc2/checklist/`
-(`sheet03.txt` = "Hướng Dẫn Tích Hợp", numbers below = its "No." column). Re-check against Falcon's live sheet before starting an item.
+Against the "Hướng Dẫn Tích Hợp" tab (update 11.11.25) + the other tabs (links above); numbers = its "No." column. Re-check against
+Falcon's live sheet before starting an item: Falcon edits it (see its "Change Log" tab).
 Done in the kit (Android): 2–4 Firebase + user id, 5–7 AppsFlyer + ad revenue API + Purchase Connector, 8 revenue with `.`, 12 customer
 user id, 33/36–39 MAX, 40/41/44/45 AdMob, 46 CMP (Android), 51–52 Falcon Core / Analytics, the 8 keys of the "Firebase Remote Config" tab,
 the event sheets.
 
 Kit work left (code):
-| # | Item | To build | Needs from Falcon / user |
-|---|---|---|---|
-| 35 | APS (Amazon Publisher Services) for MAX banner + MREC | APS Unity SDK + MAX adapter `amazonadmarketplace`; in `KitMax` request APS bids before each banner / MREC load and pass them to MAX | APS app id + slot ids |
-| 43 | Native ads | GMA native (`NativeOverlayAd` templates) + `KitAds.ShowNative/HideNative`, events + revenue like MREC; MAX native in MaxAndAdMob | native unit ids; where each game shows it |
-| 8 | Google License Verification Library (LVL) | Play licensing check at boot (Android), as in Falcon's guide; decide what an unlicensed copy does | app's licence public key (Play Console ▸ Monetization setup) |
-| tab "Push Notication" | Local reminders: daily reward, comeback after a long break, timed event, sale | `com.unity.mobile.notifications` scheduler in the kit, texts + times per game (FCM remote push is already in) | texts per game |
-| 34 | Smaato, Verve, Yandex MAX adapters | Left out on purpose (user 2026-12-04, studio list = 11 networks); add to `install.ps1` only if Falcon asks | — |
-| — | MAX on a device | Test APK (only when the user asks) with real MAX key + units + tester GAIDs; Mediation Debugger must list every adapter; `ad_impression` ad_platform MAX in DebugView | MAX SDK key, MAX units, tester GAIDs |
-| iOS | Whole iOS side (kit is Android-first) | 9 copied postback, 11 AppsFlyer init → ATT → start, 16/47 ATT before SDK init, 48 notification popup after ATT, 49 order CMP → ATT → notification, 46 UMP texts in the Unity project, 54 three icons in Xcode, 55 SKAdNetwork ids of ALL networks in Info.plist, iOS MAX / AdMob adapters | an iOS game |
+| # | Item | To build | Needs from Falcon / user | Falcon's guide link |
+|---|---|---|---|---|
+| 35 | APS (Amazon Publisher Services) for MAX banner + MREC | APS Unity SDK + MAX adapter `amazonadmarketplace`; in `KitMax` request APS bids before each banner / MREC load and pass them to MAX | APS app id + slot ids | https://docs.google.com/document/d/1dwBm98yf6yhRL8CA2PO8cp8Jk9kw_EPble7qNUi_iWs/edit |
+| 43 | Native ads | GMA native (`NativeOverlayAd` templates) + `KitAds.ShowNative/HideNative`, events + revenue like MREC; MAX native in MaxAndAdMob | native unit ids; where each game shows it | https://developers.google.com/admob/unity/native |
+| 8 | Google License Verification Library (LVL) for AppsFlyer | Falcon links AppsFlyer's article: an LVL check whose signed response goes to AppsFlyer (install validation / fraud protection), not a piracy block | whatever AppsFlyer's article asks (Play licence key) | https://support.appsflyer.com/hc/en-us/articles/17329535522961-Implement-Google-License-Verification-Library-LVL |
+| tab "Push Notication" | Local reminders: daily reward, comeback after a long break, timed event, sale | `com.unity.mobile.notifications` scheduler in the kit, texts + times per game (FCM remote push is already in) | texts per game | checklist tab `#gid=1339461970`; event sheet tab "Notification" `#gid=1188675572` |
+| 34 | Smaato, Verve, Yandex MAX adapters | Left out on purpose (user 2026-12-04, studio list = 11 networks); add to `install.ps1` only if Falcon asks | — | checklist row 34 |
+| — | MAX on a device | Test APK (only when the user asks) with real MAX key + units + tester GAIDs; Mediation Debugger must list every adapter; `ad_impression` ad_platform MAX in DebugView | MAX SDK key, MAX units, tester GAIDs | https://dash.applovin.com/documentation/mediation/unity/getting-started/integration |
+| iOS | Whole iOS side (kit is Android-first) | 9 copied postback, 11 AppsFlyer init → ATT → start, 16/47 ATT before SDK init, 48 notification popup after ATT, 49 order CMP → ATT → notification, 46 UMP texts in the Unity project, 54 three icons in Xcode, 55 SKAdNetwork ids of ALL networks in Info.plist, iOS MAX / AdMob adapters | an iOS game | AppsFlyer iOS https://dev.appsflyer.com/hc/docs/integrate-ios-sdk; popup order https://developers.applovin.com/en/max/ios/overview/terms-and-privacy-policy-flow/; SKAdNetwork https://developers.is.com/ironsource-mobile/unity/managing-skadnetwork-ids/; 48 / 54 / 55 examples: Drive files linked in the checklist rows |
 
 Not in the kit, only if Falcon picks it for a game: Adjust (13–23), LevelPlay mediation (24–32, incl. Ad Quality SDK 28), Gadsme /
 Odeeo (tab 12). AdMob App Open (42): Falcon writes "only if mediation is LevelPlay"; the AdMob-only mode still uses it (RobotRacing,
 agreed with Falcon). Confirm per game.
 
 Per game (game session / user / Falcon, not kit code): 1 Firebase access for Falcon's emails; 10/23/30 SDK integration test (MKT);
-50 game on the data4game dashboard; 53 Force Update popup re-skinned to the game (preview first); 56 memory / ANR optimisation (Falcon's
-guide); 57 splash = Falcon logo or none (KitSetup warns); 58–59 creatives (tab "Yêu Cầu Resource": APK cheat, resources; Unity code
+50 game on the data4game dashboard (GitBook page above); 53 Force Update popup re-skinned to the game (preview first); 56 memory / ANR
+optimisation (Falcon links https://www.youtube.com/watch?v=I9wB4Cvgz5g); 57 splash = Falcon logo or none (KitSetup warns; logo files
+https://drive.google.com/drive/folders/1NHNR9DaL4bNDYYL6po9MNFSrnQ7vVkuf); 58–59 creatives (Creatives docs above + tab "Yêu Cầu Resource": APK cheat, resources; Unity code
 for playable ads); 60–62 store (final APK to Falcon MKT first, never upload before MKT confirms; rollout rule; full store listing);
 63–65 tracking (MKT); Firebase DebugView check + custom definitions ("Firebase Remote Config" 25–26); IAP setup on Data (tab 10);
 ROI360 (tab 11); "Ad Break" (tab "Định dạng quảng cáo") = an interstitial behind a short countdown, game UI around `KitAds.ShowInterstitial`.
