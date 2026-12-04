@@ -20,3 +20,18 @@ và remote config. Có sẵn các event theo tài liệu Falcon.
      unit test: bản test chỉ dùng MAX khi có `-maxTestDevices <GAID máy test>`, nếu không thì hiện quảng cáo test của Google.
   Code trong game giống hệt nhau ở cả 2 kiểu (`KitAds.ShowRewarded`, `KitAds.ShowInterstitial`, `KitAds.ShowBanner` …).
 - Game đã lắp mẫu: Break An Egg (`Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs`).
+
+## Việc còn phải làm theo tài liệu Falcon (sheet "Hướng Dẫn Tích Hợp", kiểm tra 04/12/2026)
+Chi tiết từng mục (số thứ tự theo sheet): [CLAUDE.md](CLAUDE.md), phần "Falcon checklist: still to do".
+- **Kit chưa có:**
+  - APS (Amazon) cho banner và MREC của MAX (mục 35). Cần APS app id và slot id từ Falcon.
+  - Quảng cáo Native (mục 43).
+  - Kiểm tra bản quyền Google LVL (mục 8).
+  - Thông báo nhắc người chơi quay lại theo sheet "Push Notication" (phần thưởng hằng ngày, lâu không vào game, sự kiện, giảm giá).
+  - Chưa chạy thử MAX trên máy thật.
+  - Chưa làm phần iOS (ATT, SKAdNetwork trong Info.plist, copied postback, popup thông báo, icon Xcode).
+- **Cố ý không cài:** adapter MAX của Smaato, Verve, Yandex (mục 34). Chỉ thêm nếu Falcon yêu cầu.
+- **Không có trong kit**, chỉ làm khi Falcon chọn cho game: Adjust, LevelPlay, Gadsme / Odeeo.
+- **Mỗi game tự làm:** cấp quyền Firebase cho Falcon, thêm game vào dashboard data4game, đổi giao diện popup Force Update theo game,
+  splash chỉ có logo Falcon, tối ưu bộ nhớ, tài nguyên quảng cáo (APK cheat, code playable), gửi APK cho MKT Falcon duyệt trước khi
+  lên store, kiểm tra event trên DebugView.
