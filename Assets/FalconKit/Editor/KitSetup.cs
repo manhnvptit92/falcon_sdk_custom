@@ -11,20 +11,23 @@ namespace FalconKit.EditorTools
 	/// <summary>
 	/// One idempotent setup of the Falcon stack in a game project. Menu Tools ▸ FalconKit ▸ Apply Setup; batch:
 	/// <c>-executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -buildTarget Android [-admobAppId ca-app-pub-...~...]
-	/// [-interstitial|-rewarded|-banner|-appOpen|-mrec ca-app-pub-.../...]</c> (= how Falcon's real ids go in; until then Google's test ads).
+	/// [-interstitial|-rewarded|-banner|-appOpen|-mrec ca-app-pub-.../...] [-afDevKey &lt;AppsFlyer dev key&gt;]</c> (= how Falcon's real ids go in;
+	/// until then Google's test ads). The kit repo is public and ships NO AppsFlyer dev key: pass Falcon's (sheet 'Hướng Dẫn Tích Hợp' row 5).
 	/// 1. Assets/FalconKit_Game/Resources/FalconKitConfig.asset (ad units + switches) if missing.
 	/// 2. AdMob app id into GoogleMobileAdsSettings (GMA writes it into the manifest; without one the app crashes at start, so Google's
 	///    sample app id is used until Falcon's is known).
 	/// 3. USE_APPSFLYER on Android / iOS / Standalone (Falcon's AppsFlyer bridge does not compile without it).
 	/// 4. Custom Gradle templates (EDM4U writes the Android dependencies into them); Unity 2022 only: R8 + androidx.browser fixes.
 	/// 5. EDM4U Android resolve (active target Android).
-	/// 6. Checks: AppsFlyer dev key, google-services.json package, Unity splash logo (Falcon 57: only Falcon's logo or none).
+	/// 6. AppsFlyer dev key from -afDevKey into Assets/AppsFlyer/Resources/AppsFlyerSettings.asset (empty = AppsFlyer off, warning only).
+	/// 7. Checks: google-services.json package, Unity splash logo (Falcon 57: only Falcon's logo or none).
 	/// </summary>
 	public static class KitSetup
 	{
 		public const string ConfigPath = "Assets/FalconKit_Game/Resources/FalconKitConfig.asset";
 		public const string SampleAdMobAppId = "ca-app-pub-3940256099942544~3347511713";
 		public const string FalconPrivacyPolicy = "https://falcongames.com.vn/policy/en/privacy-policy.html";
+		public const string AppsFlyerSettingsPath = "Assets/AppsFlyer/Resources/AppsFlyerSettings.asset";
 
 		[MenuItem("Tools/FalconKit/Apply Setup")]
 		public static void Apply()
@@ -86,12 +89,7 @@ namespace FalconKit.EditorTools
 				}
 			}
 
-			UnityEngine.Object af = AssetDatabase.LoadMainAssetAtPath("Assets/AppsFlyer/Resources/AppsFlyerSettings.asset");
-			if (af == null || string.IsNullOrWhiteSpace(new SerializedObject(af).FindProperty("devKey")?.stringValue))
-			{
-				Debug.LogError("[FalconKit] AppsFlyer dev key missing (Assets/AppsFlyer/Resources/AppsFlyerSettings.asset, Falcon sheet 'Hướng Dẫn Tích Hợp' row 5)");
-				ok = false;
-			}
+			ok &= SetAppsFlyerDevKey(GetArg("-afDevKey"));
 
 			string package = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
 			const string googleServices = "Assets/google-services.json";
@@ -154,6 +152,50 @@ namespace FalconKit.EditorTools
 				EditorUtility.SetDirty(config);
 			}
 			return ok;
+		}
+
+		/// <summary>AppsFlyer dev key in AppsFlyerSettings.asset (null when the asset is missing).</summary>
+		public static string CurrentAppsFlyerDevKey()
+		{
+			UnityEngine.Object af = AssetDatabase.LoadMainAssetAtPath(AppsFlyerSettingsPath);
+			return af == null ? null : new SerializedObject(af).FindProperty("devKey")?.stringValue?.Trim();
+		}
+
+		/// <summary>-afDevKey into AppsFlyerSettings.asset (Falcon's bridge reads it from Resources). null = keep the current one; still
+		/// empty = AppsFlyer off (warning: test builds run without it, the store build refuses).</summary>
+		private static bool SetAppsFlyerDevKey(string key)
+		{
+			UnityEngine.Object af = AssetDatabase.LoadMainAssetAtPath(AppsFlyerSettingsPath);
+			if (af == null)
+			{
+				Debug.LogError("[FalconKit] " + AppsFlyerSettingsPath + " missing - re-run install.ps1.");
+				return false;
+			}
+			SerializedObject serialized = new SerializedObject(af);
+			SerializedProperty devKey = serialized.FindProperty("devKey");
+			key = key?.Trim();
+			if (!string.IsNullOrEmpty(key))
+			{
+				if (key.Length < 10 || !key.All(char.IsLetterOrDigit))
+				{
+					Debug.LogError($"[FalconKit] -afDevKey '{key}' does not look like an AppsFlyer dev key (letters / digits only, ~22 chars)");
+					return false;
+				}
+				if (devKey.stringValue != key)
+				{
+					devKey.stringValue = key;
+					serialized.ApplyModifiedPropertiesWithoutUndo();
+					EditorUtility.SetDirty(af);
+				}
+				Debug.Log($"[FalconKit] AppsFlyer dev key set ({key.Length} chars, {key.Substring(0, 4)}…)");
+				return true;
+			}
+			if (string.IsNullOrWhiteSpace(devKey.stringValue))
+			{
+				Debug.LogWarning("[FalconKit] AppsFlyer dev key EMPTY - AppsFlyer off. Pass -afDevKey <key> (Falcon sheet 'Hướng Dẫn Tích Hợp' row 5, " +
+								 "same key for every Falcon game) before a store build.");
+			}
+			return true;
 		}
 
 		private static UnityEngine.Object GmaSettings()
@@ -312,7 +354,7 @@ namespace FalconKit.EditorTools
 	/// <summary>
 	/// Store build switches for build scripts: real ad units, AppsFlyer debug off, Purchase Connector sandbox off, Ad Inspector / UMP debug off,
 	/// ads on. <c>using (KitBuild.StoreBuildScope()) { BuildPipeline.BuildPlayer(...); }</c> - the config asset is restored afterwards.
-	/// Throws when a real unit is missing (interstitial / rewarded / banner) or the AdMob app id is still Google's sample.
+	/// Throws when a real unit is missing (interstitial / rewarded / banner), the AdMob app id is still Google's sample or the AppsFlyer dev key is empty.
 	/// </summary>
 	public static class KitBuild
 	{
@@ -351,6 +393,10 @@ namespace FalconKit.EditorTools
 			if (string.IsNullOrWhiteSpace(appId) || appId == KitSetup.SampleAdMobAppId)
 			{
 				throw new InvalidOperationException("[FalconKit] store build with Google's SAMPLE AdMob app id - run the setup with -admobAppId <Falcon's id>.");
+			}
+			if (string.IsNullOrEmpty(KitSetup.CurrentAppsFlyerDevKey()))
+			{
+				throw new InvalidOperationException("[FalconKit] store build without an AppsFlyer dev key - run the setup with -afDevKey <key> (Falcon sheet row 5).");
 			}
 			string json = EditorJsonUtility.ToJson(config);
 			config.useTestAdUnits = false;

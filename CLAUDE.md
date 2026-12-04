@@ -30,9 +30,9 @@ says the mediation is agreed per game; RobotRacing + IdleClicker chose AdMob. As
 
 ## Install into a game (Unity closed; works on PC 2 too — PowerShell only)
 ```
-git clone https://github.com/manhnvptit92/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull; private repo, needs git-lfs)
+git clone https://github.com/manhnvptit92/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull; PUBLIC repo, needs git-lfs)
 powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Adapters] [-Update]
-unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine   (no ids = test ads)
+unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine [-Extra '-afDevKey <key>']   (no ids = test ads, no key = AppsFlyer off)
 unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 tests, must pass)
 ```
 - `install.ps1`: copies `Assets/Falcon|AppsFlyer|FalconKit` (+ .meta = same GUIDs everywhere) and the tgz, adds deps + OpenUPM
@@ -44,7 +44,7 @@ unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 
 - `KitSetup` (also menu Tools ▸ FalconKit ▸ Apply Setup): creates `Assets/FalconKit_Game/Resources/FalconKitConfig.asset`, AdMob app id
   into GoogleMobileAdsSettings (Google's sample id until Falcon's is passed — GMA crashes at launch with none), Gradle templates
   (`Assets/Plugins/Android/mainTemplate.gradle`, `gradleTemplate.properties`, `settingsTemplate.gradle`; Unity 2022 also gets the R8 /
-  androidx.browser fixes), EDM4U resolve. Checks dev key, google-services.json package, Unity splash logo. Idempotent.
+  androidx.browser fixes), EDM4U resolve, `-afDevKey` into AppsFlyerSettings.asset. Checks google-services.json package, Unity splash logo. Idempotent.
 - Back up `Packages/manifest.json`, `packages-lock.json`, `ProjectSettings/ProjectSettings.asset` into the project's `_Backup` first.
 
 ## Per-game ids — ask the user (they come from Falcon); never invent them
@@ -52,7 +52,7 @@ unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 
 |---|---|---|
 | AdMob app id `ca-app-pub-…~…` | `-admobAppId` of KitSetup → GoogleMobileAdsSettings | Google sample id (test ads) |
 | AdMob units `ca-app-pub-…/…`: inter, rewarded, banner, app open, mrec | `-interstitial -rewarded -banner -appOpen -mrec` of KitSetup → `FalconKitConfig.asset` (`*Android`) | Google test units; store build refuses missing inter / rewarded / banner, empty app open / mrec = that format off |
-| AppsFlyer dev key | `Assets/AppsFlyer/Resources/AppsFlyerSettings.asset` — already Falcon's account key (sheet row 5); same for all Falcon games | AppsFlyer off |
+| AppsFlyer dev key | `-afDevKey` of KitSetup → `Assets/AppsFlyer/Resources/AppsFlyerSettings.asset`. Falcon's account key (sheet "Hướng Dẫn Tích Hợp" row 5), same for all Falcon games. **The repo is public and ships the key EMPTY (purged from history 2026-12-04) — never commit it here**; it lives only in the games' own (private) repos | AppsFlyer off (warning); store build refuses |
 | `google-services.json` | `Assets/` (package must match) | Firebase off |
 | Package name, game on data4game dashboard (checklist 50, done by Falcon / user by hand) | Player settings | Falcon logs answer "Package not exist" |
 | `purchasePackages` (product ids for Purchase_InApp_Package A–F) | `FalconKitConfig.asset` | those conversion events not sent |
@@ -60,7 +60,7 @@ Privacy policy for store / UMP message: `https://falcongames.com.vn/policy/en/pr
 
 Swap in the real ids (Unity closed; app id has `~`, units have `/` — KitSetup rejects a mix-up), then commit the config + settings:
 ```
-unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -Extra '-admobAppId ca-app-pub-…~… -interstitial ca-app-pub-…/… -rewarded ca-app-pub-…/… -banner ca-app-pub-…/… -appOpen ca-app-pub-…/… -mrec ca-app-pub-…/…'
+unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -Extra '-afDevKey <key> -admobAppId ca-app-pub-…~… -interstitial ca-app-pub-…/… -rewarded ca-app-pub-…/… -banner ca-app-pub-…/… -appOpen ca-app-pub-…/… -mrec ca-app-pub-…/…'
 ```
 Log must show `[FalconKit] AdMob app id ca-app-pub-…` + one `[FalconKit] -<format> unit …` line per id. Test APKs still use Google's
 test units after this (never click real own ads); the store AAB build wraps `KitBuild.StoreBuildScope()`.
