@@ -4,7 +4,7 @@ Reusable copy of what RobotRacing (falcon_sdk) and IdleClicker (falcon_sdk) buil
 Firebase → Falcon data4game logs + remote config, wired the way Falcon's checklist ("Hướng Dẫn Tích Hợp" 11.11.25) and event sheet
 want. Game code calls `KitAds` / `Track` / `KitRemoteConfig`; the kit fans out to every SDK.
 Reference integration: `D:/UnityProject/BreakAnEgg/Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs` (adapter onto a
-game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.1.0. Android first; iOS paths compile but are untested.
+game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.1.1. Android first; iOS paths compile but are untested.
 
 **Ads are TEST by default (user 2026-12-02: "để ID test, các phiên khác import vào có ads test luôn, sau thay ID là được").** After
 install + setup a game shows Google's test ads at once (sample AdMob app id + test units, `useTestAdUnits` on) — no ids needed to
