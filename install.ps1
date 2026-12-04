@@ -1,18 +1,19 @@
 # FalconKit installer (Windows PowerShell 5.1+, no Python needed).
-#   powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Project D:/UnityProject/MyGame [-Max] [-Adapters] [-Update]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Project D:/UnityProject/MyGame [-Max] [-NoAdapters] [-Update]
 # Copies Assets/Falcon, Assets/AppsFlyer, Assets/FalconKit (+ .meta, fixed GUIDs) and the Firebase / Play tgz into the project,
 # adds the UPM dependencies + the OpenUPM scoped registry to Packages/manifest.json. Unity must NOT have the project open.
 #   -Max      : mediation "MAX + AdMob" (Falcon checklist 33-39): AppLovin MAX 8.7.1 from AppLovin's UPM registry + its Google AdMob /
 #               Ad Manager adapters; AdMob (GMA) stays for the collapsible banner. Removes AdMob mediation adapters (same networks twice).
 #               Then KitSetup -mediation max -maxSdkKey ... (a new config picks MAX by itself when the plugin is there).
-#   -Adapters : Falcon's network list. Without -Max: the 12 AdMob mediation adapters (AppLovin, BidMachine, Bigo, DT Exchange, InMobi,
-#               ironSource, Liftoff, Meta, Mintegral, Moloco, Pangle, Unity Ads) - +~45 MB APK. With -Max: the MAX adapters of
-#               checklist 34 (ironSource, DT Exchange, InMobi, Liftoff, Meta, Mintegral, Pangle, Smaato, Unity Ads, BidMachine, Moloco,
-#               Verve, Yandex, Bigo) - Android only.
+#   Mediation adapters are installed BY DEFAULT (+~45 MB APK), the 11 networks of the studio's list: BidMachine, DT Exchange, InMobi,
+#               ironSource Ads, Liftoff Monetize, Meta, Mintegral, Moloco, Pangle, Unity Ads, Bigo. Without -Max as AdMob mediation
+#               adapters (+ AppLovin as an AdMob network); with -Max as MAX adapters (Android only).
+#   -NoAdapters : skip them (AdMob / MAX own demand only). -Adapters is still accepted and does nothing (old commands).
 #   -Update   : overwrite existing kit folders (keeps AppsFlyerSettings.asset and the game's themed FalconPopupForceUpdate.prefab).
 param(
     [Parameter(Mandatory = $true)][string]$Project,
-    [switch]$Adapters,
+    [switch]$NoAdapters,
+    [switch]$Adapters,   # old flag, adapters are the default now
     [switch]$Max,
     [switch]$Update
 )
@@ -64,7 +65,7 @@ if ($Max) {
     $deps['com.applovin.mediation.ads'] = '8.7.1'
     $deps['com.applovin.mediation.adapters.google.android'] = '25050000.0.0'
     $deps['com.applovin.mediation.adapters.googleadmanager.android'] = '25050000.0.0'
-    if ($Adapters) {
+    if (-not $NoAdapters) {
         $deps['com.applovin.mediation.adapters.ironsource.android'] = '908000000.0.0'
         $deps['com.applovin.mediation.adapters.fyber.android'] = '8050100.0.0'          # DT Exchange (Falcon: 8.4.1+)
         $deps['com.applovin.mediation.adapters.inmobi.android'] = '11050100.0.0'
@@ -72,16 +73,13 @@ if ($Max) {
         $deps['com.applovin.mediation.adapters.facebook.android'] = '6220100.0.0'       # Meta (Falcon: 6.20+)
         $deps['com.applovin.mediation.adapters.mintegral.android'] = '17022100.0.0'
         $deps['com.applovin.mediation.adapters.bytedance.android'] = '804000600.0.0'    # Pangle
-        $deps['com.applovin.mediation.adapters.smaato.android'] = '23030000.0.0'
         $deps['com.applovin.mediation.adapters.unityads.android'] = '4220000.0.0'
         $deps['com.applovin.mediation.adapters.bidmachine.android'] = '3080001.0.0'
         $deps['com.applovin.mediation.adapters.moloco.android'] = '4150000.0.0'
-        $deps['com.applovin.mediation.adapters.verve.android'] = '3100000.0.0'
-        $deps['com.applovin.mediation.adapters.yandex.android'] = '8060000.0.0'
         $deps['com.applovin.mediation.adapters.bigoads.android'] = '6020000.0.0'
     }
 }
-elseif ($Adapters) {
+elseif (-not $NoAdapters) {
     $deps['com.google.ads.mobile.mediation.applovin'] = '8.7.7'
     $deps['com.google.ads.mobile.mediation.bidmachine'] = '1.5.3'
     $deps['com.google.ads.mobile.mediation.bigo'] = '3.1.0'
@@ -208,6 +206,7 @@ foreach ($d in $oldDirs) {
 Write-Host ''
 Write-Host 'Next (see CLAUDE.md of the kit): batch the project with -buildTarget Android and run'
 Write-Host '  -executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine        (no ids = Google TEST ads, fine to start)'
-Write-Host 'Falcon ids later: same call + -afDevKey <key> -admobAppId ca-app-pub-...~... -interstitial/-rewarded/-banner/-appOpen/-mrec ca-app-pub-.../...'
+Write-Host 'Falcon ids later: same call + -admobAppId ca-app-pub-...~... -interstitial/-rewarded/-banner/-appOpen/-mrec ca-app-pub-.../...'
+Write-Host 'AppsFlyer: Falcon''s dev key ships in the kit (AppsFlyerSettings.asset); -afDevKey <key> only to change it.'
 if ($Max) { Write-Host 'MAX (-Max): + -mediation max -maxSdkKey <key> -maxInterstitial/-maxRewarded/-maxBanner/-maxMrec/-maxAppOpen <16 hex> [-maxTestDevices gaid,...]' }
 Write-Host 'Then drop google-services.json into Assets/ and hook the Track.* calls (CLAUDE.md table).'

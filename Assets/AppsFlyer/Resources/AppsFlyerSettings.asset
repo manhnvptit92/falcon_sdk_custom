@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f38f1f10610d0a14fa62466f6bffacb5, type: 3}
   m_Name: AppsFlyerSettings
   m_EditorClassIdentifier: 
-  devKey: 
+  devKey: UAVHtuYSgwSPXxXQVDGA65
   appID: 
   getConversionData: 0

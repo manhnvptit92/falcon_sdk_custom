@@ -12,7 +12,7 @@ namespace FalconKit.EditorTools
 	/// One idempotent setup of the Falcon stack in a game project. Menu Tools ▸ FalconKit ▸ Apply Setup; batch:
 	/// <c>-executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -buildTarget Android [-admobAppId ca-app-pub-...~...]
 	/// [-interstitial|-rewarded|-banner|-appOpen|-mrec ca-app-pub-.../...] [-afDevKey &lt;AppsFlyer dev key&gt;]</c> (= how Falcon's real ids go in;
-	/// until then Google's test ads). The kit repo is public and ships NO AppsFlyer dev key: pass Falcon's (sheet 'Hướng Dẫn Tích Hợp' row 5).
+	/// until then Google's test ads). The kit ships Falcon's AppsFlyer dev key (sheet 'Hướng Dẫn Tích Hợp' row 5, same for every Falcon game); -afDevKey only overrides it.
 	/// AppLovin MAX (install.ps1 -Max): [-mediation max|admob] [-maxSdkKey &lt;key, sheet row 33&gt;] [-maxInterstitial|-maxRewarded|-maxBanner|
 	/// -maxMrec|-maxAppOpen &lt;16 hex&gt;] [-maxTestDevices gaid1,gaid2]. A new config picks MaxAndAdMob by itself when the MAX plugin is installed.
 	/// 1. Assets/FalconKit_Game/Resources/FalconKitConfig.asset (ad units + switches) if missing.
@@ -21,7 +21,7 @@ namespace FalconKit.EditorTools
 	/// 3. USE_APPSFLYER on Android / iOS / Standalone (Falcon's AppsFlyer bridge does not compile without it).
 	/// 4. Custom Gradle templates (EDM4U writes the Android dependencies into them); Unity 2022 only: R8 + androidx.browser fixes.
 	/// 5. EDM4U Android resolve (active target Android).
-	/// 6. AppsFlyer dev key from -afDevKey into Assets/AppsFlyer/Resources/AppsFlyerSettings.asset (empty = AppsFlyer off, warning only).
+	/// 6. AppsFlyer dev key: the kit's (Falcon's) stays unless -afDevKey replaces it in Assets/AppsFlyer/Resources/AppsFlyerSettings.asset (empty = AppsFlyer off, warning only).
 	/// 7. Checks: google-services.json package, Unity splash logo (Falcon 57: only Falcon's logo or none).
 	/// </summary>
 	public static class KitSetup
@@ -378,8 +378,8 @@ namespace FalconKit.EditorTools
 			}
 			if (string.IsNullOrWhiteSpace(devKey.stringValue))
 			{
-				Debug.LogWarning("[FalconKit] AppsFlyer dev key EMPTY - AppsFlyer off. Pass -afDevKey <key> (Falcon sheet 'Hướng Dẫn Tích Hợp' row 5, " +
-								 "same key for every Falcon game) before a store build.");
+				Debug.LogWarning("[FalconKit] AppsFlyer dev key EMPTY - AppsFlyer off. The kit ships Falcon's: re-run install.ps1 without -Update, or pass " +
+								 "-afDevKey <key> (Falcon sheet 'Hướng Dẫn Tích Hợp' row 5, same key for every Falcon game) before a store build.");
 			}
 			return true;
 		}
@@ -595,7 +595,7 @@ namespace FalconKit.EditorTools
 			}
 			if (string.IsNullOrEmpty(KitSetup.CurrentAppsFlyerDevKey()))
 			{
-				throw new InvalidOperationException("[FalconKit] store build without an AppsFlyer dev key - run the setup with -afDevKey <key> (Falcon sheet row 5).");
+				throw new InvalidOperationException("[FalconKit] store build without an AppsFlyer dev key - the kit ships Falcon's; restore AppsFlyerSettings.asset or run the setup with -afDevKey <key> (Falcon sheet row 5).");
 			}
 			string json = EditorJsonUtility.ToJson(config);
 			config.useTestAdUnits = false;
