@@ -147,6 +147,6 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 
 ## Changing the kit
 Edit here (`D:/UnityProject/falcon_sdk_custom`), copy into the game with `install.ps1 -Update`, compile + run `FalconKit.Tests` in that
-game, then commit + push this repo to BOTH remotes: `git push github main; git push origin main` (GitHub `github` = what the company's
-other PCs clone, private, 2026-12-04; GitLab `origin` = old copy) (user asked 2026-12-02: the kit lives here so other sessions reuse it). New files under
+game, then commit + push to GitHub: `git push github main` (`github` = PUBLIC repo the company's PCs clone, 2026-12-04: never commit
+ids / keys here). GitLab `origin` still holds the pre-purge history (protected main refused the force-push) - do not push there (user asked 2026-12-02: the kit lives here so other sessions reuse it). New files under
 `Assets/FalconKit` need their `.meta` copied back from the game after Unity imported them (fixed GUIDs across games).
