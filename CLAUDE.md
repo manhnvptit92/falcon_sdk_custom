@@ -30,7 +30,7 @@ says the mediation is agreed per game; RobotRacing + IdleClicker chose AdMob. As
 
 ## Install into a game (Unity closed; works on PC 2 too — PowerShell only)
 ```
-git clone https://gitlab.com/manhnvptit9.2/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull)
+git clone https://github.com/manhnvptit92/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull; private repo, needs git-lfs)
 powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Adapters] [-Update]
 unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine   (no ids = test ads)
 unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 tests, must pass)
@@ -147,5 +147,6 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 
 ## Changing the kit
 Edit here (`D:/UnityProject/falcon_sdk_custom`), copy into the game with `install.ps1 -Update`, compile + run `FalconKit.Tests` in that
-game, then commit + push this repo (user asked 2026-12-02: the kit lives here so other sessions reuse it). New files under
+game, then commit + push this repo to BOTH remotes: `git push github main; git push origin main` (GitHub `github` = what the company's
+other PCs clone, private, 2026-12-04; GitLab `origin` = old copy) (user asked 2026-12-02: the kit lives here so other sessions reuse it). New files under
 `Assets/FalconKit` need their `.meta` copied back from the game after Unity imported them (fixed GUIDs across games).
