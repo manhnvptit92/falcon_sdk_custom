@@ -1,0 +1,25 @@
+{
+    "name": "FalconKit.Max",
+    "rootNamespace": "FalconKit",
+    "references": [
+        "FalconKit",
+        "MaxSdk.Scripts"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "FALCONKIT_MAX"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.applovin.mediation.ads",
+            "expression": "8.0.0",
+            "define": "FALCONKIT_MAX"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,13 +1,19 @@
 # FalconKit installer (Windows PowerShell 5.1+, no Python needed).
-#   powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Project D:/UnityProject/MyGame [-Adapters] [-Update]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Project D:/UnityProject/MyGame [-Max] [-Adapters] [-Update]
 # Copies Assets/Falcon, Assets/AppsFlyer, Assets/FalconKit (+ .meta, fixed GUIDs) and the Firebase / Play tgz into the project,
 # adds the UPM dependencies + the OpenUPM scoped registry to Packages/manifest.json. Unity must NOT have the project open.
-#   -Adapters : also the 12 AdMob mediation adapters of Falcon's list (AppLovin, BidMachine, Bigo, DT Exchange, InMobi, ironSource,
-#               Liftoff, Meta, Mintegral, Moloco, Pangle, Unity Ads) - +~45 MB APK.
+#   -Max      : mediation "MAX + AdMob" (Falcon checklist 33-39): AppLovin MAX 8.7.1 from AppLovin's UPM registry + its Google AdMob /
+#               Ad Manager adapters; AdMob (GMA) stays for the collapsible banner. Removes AdMob mediation adapters (same networks twice).
+#               Then KitSetup -mediation max -maxSdkKey ... (a new config picks MAX by itself when the plugin is there).
+#   -Adapters : Falcon's network list. Without -Max: the 12 AdMob mediation adapters (AppLovin, BidMachine, Bigo, DT Exchange, InMobi,
+#               ironSource, Liftoff, Meta, Mintegral, Moloco, Pangle, Unity Ads) - +~45 MB APK. With -Max: the MAX adapters of
+#               checklist 34 (ironSource, DT Exchange, InMobi, Liftoff, Meta, Mintegral, Pangle, Smaato, Unity Ads, BidMachine, Moloco,
+#               Verve, Yandex, Bigo) - Android only.
 #   -Update   : overwrite existing kit folders (keeps AppsFlyerSettings.asset and the game's themed FalconPopupForceUpdate.prefab).
 param(
     [Parameter(Mandatory = $true)][string]$Project,
     [switch]$Adapters,
+    [switch]$Max,
     [switch]$Update
 )
 $ErrorActionPreference = 'Stop'
@@ -53,7 +59,29 @@ $deps = [ordered]@{
     'com.google.play.core'                  = 'file:com.google.play.core-1.8.5.tgz'
     'com.google.play.review'                = 'file:com.google.play.review-1.8.3.tgz'
 }
-if ($Adapters) {
+if ($Max) {
+    # AppLovin MAX (versions = AppLovin's registry 2026-12-04; Android SDK 13.7.1, Falcon wants 13.0.0+)
+    $deps['com.applovin.mediation.ads'] = '8.7.1'
+    $deps['com.applovin.mediation.adapters.google.android'] = '25050000.0.0'
+    $deps['com.applovin.mediation.adapters.googleadmanager.android'] = '25050000.0.0'
+    if ($Adapters) {
+        $deps['com.applovin.mediation.adapters.ironsource.android'] = '908000000.0.0'
+        $deps['com.applovin.mediation.adapters.fyber.android'] = '8050100.0.0'          # DT Exchange (Falcon: 8.4.1+)
+        $deps['com.applovin.mediation.adapters.inmobi.android'] = '11050100.0.0'
+        $deps['com.applovin.mediation.adapters.vungle.android'] = '7080100.0.0'         # Liftoff Monetize
+        $deps['com.applovin.mediation.adapters.facebook.android'] = '6220100.0.0'       # Meta (Falcon: 6.20+)
+        $deps['com.applovin.mediation.adapters.mintegral.android'] = '17022100.0.0'
+        $deps['com.applovin.mediation.adapters.bytedance.android'] = '804000600.0.0'    # Pangle
+        $deps['com.applovin.mediation.adapters.smaato.android'] = '23030000.0.0'
+        $deps['com.applovin.mediation.adapters.unityads.android'] = '4220000.0.0'
+        $deps['com.applovin.mediation.adapters.bidmachine.android'] = '3080001.0.0'
+        $deps['com.applovin.mediation.adapters.moloco.android'] = '4150000.0.0'
+        $deps['com.applovin.mediation.adapters.verve.android'] = '3100000.0.0'
+        $deps['com.applovin.mediation.adapters.yandex.android'] = '8060000.0.0'
+        $deps['com.applovin.mediation.adapters.bigoads.android'] = '6020000.0.0'
+    }
+}
+elseif ($Adapters) {
     $deps['com.google.ads.mobile.mediation.applovin'] = '8.7.7'
     $deps['com.google.ads.mobile.mediation.bidmachine'] = '1.5.3'
     $deps['com.google.ads.mobile.mediation.bigo'] = '3.1.0'
@@ -71,6 +99,11 @@ if ($Adapters) {
 $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $current = [ordered]@{}
 foreach ($p in $manifest.dependencies.PSObject.Properties) { $current[$p.Name] = $p.Value }
+if ($Max) {
+    foreach ($k in @($current.Keys | Where-Object { $_ -like 'com.google.ads.mobile.mediation.*' })) {
+        $current.Remove($k); Write-Host "manifest - $k (MAX: the networks come through MAX adapters)"
+    }
+}
 foreach ($k in $deps.Keys) {
     if (-not $current.Contains($k)) { $current[$k] = $deps[$k]; Write-Host "manifest + $k" }
     elseif ($Update -and $current[$k] -ne $deps[$k]) { Write-Host "manifest ~ $k $($current[$k]) -> $($deps[$k])"; $current[$k] = $deps[$k] }
@@ -92,6 +125,18 @@ if ($null -eq $openupm) {
     $have = @($openupm.scopes)
     foreach ($s in $scopes) { if ($have -notcontains $s) { $have += $s; Write-Host "manifest + scope $s" } }
     $openupm.scopes = $have
+}
+if ($Max) {
+    $alScopes = @('com.applovin.mediation.ads', 'com.applovin.mediation.adapters', 'com.applovin.mediation.dsp')
+    $applovin = $registries | Where-Object { $_.url -like 'https://unity.packages.applovin.com*' } | Select-Object -First 1
+    if ($null -eq $applovin) {
+        $registries += [pscustomobject]@{ name = 'AppLovin MAX Unity'; url = 'https://unity.packages.applovin.com/'; scopes = $alScopes }
+        Write-Host 'manifest + AppLovin MAX registry'
+    } else {
+        $have = @($applovin.scopes)
+        foreach ($s in $alScopes) { if ($have -notcontains $s) { $have += $s; Write-Host "manifest + scope $s" } }
+        $applovin.scopes = $have
+    }
 }
 if ($manifest.PSObject.Properties.Name -contains 'scopedRegistries') { $manifest.scopedRegistries = $registries }
 else { $manifest | Add-Member -NotePropertyName 'scopedRegistries' -NotePropertyValue $registries }
@@ -154,13 +199,15 @@ $oldDirs = 'Assets/GoogleMobileAds', 'Assets/Firebase', 'Assets/ExternalDependen
 foreach ($d in $oldDirs) {
     $dir = Join-Path $Project $d
     if (-not (Test-Path $dir)) { continue }
-    # The UPM GMA plugin itself keeps the AdMob app id in Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset: keep that one.
-    $other = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.FullName -notmatch '\\Resources\\GoogleMobileAdsSettings\.asset$' }
-    if ($d -ne 'Assets/GoogleMobileAds' -or $other) { Write-Warning "$d exists: an old .unitypackage copy of an SDK the kit installs through UPM - remove it (keep Resources/GoogleMobileAdsSettings.asset)" }
+    # The UPM plugins keep their settings in Assets: GMA Assets/GoogleMobileAds/Resources/GoogleMobileAdsSettings.asset, MAX
+    # Assets/MaxSdk/Resources/AppLovinSettings.asset (SDK key). Keep those.
+    $other = Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -ne '.meta' -and $_.FullName -notmatch '\\Resources\\(GoogleMobileAdsSettings|AppLovinSettings)\.asset$' }
+    if ((@('Assets/GoogleMobileAds', 'Assets/MaxSdk') -notcontains $d) -or $other) { Write-Warning "$d exists: an old .unitypackage copy of an SDK the kit installs through UPM - remove it (keep Resources/GoogleMobileAdsSettings.asset / AppLovinSettings.asset)" }
 }
 
 Write-Host ''
 Write-Host 'Next (see CLAUDE.md of the kit): batch the project with -buildTarget Android and run'
 Write-Host '  -executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine        (no ids = Google TEST ads, fine to start)'
-Write-Host 'Falcon ids later: same call + -admobAppId ca-app-pub-...~... -interstitial/-rewarded/-banner/-appOpen/-mrec ca-app-pub-.../...'
+Write-Host 'Falcon ids later: same call + -afDevKey <key> -admobAppId ca-app-pub-...~... -interstitial/-rewarded/-banner/-appOpen/-mrec ca-app-pub-.../...'
+if ($Max) { Write-Host 'MAX (-Max): + -mediation max -maxSdkKey <key> -maxInterstitial/-maxRewarded/-maxBanner/-maxMrec/-maxAppOpen <16 hex> [-maxTestDevices gaid,...]' }
 Write-Host 'Then drop google-services.json into Assets/ and hook the Track.* calls (CLAUDE.md table).'

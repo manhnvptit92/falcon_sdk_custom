@@ -236,20 +236,26 @@ namespace FalconKit
 #endif
 		}
 
-		/// <summary>Revenue of one ad impression (Ad Revenue SDK API, checklist 6): mediation GoogleAdMob, network = the winning source.</summary>
-		public static void LogAdRevenue(string networkName, double revenue, string currency, Dictionary<string, string> extra)
+		/// <summary>AdMob revenue (kept for games that call it directly).</summary>
+		public static void LogAdRevenue(string networkName, double revenue, string currency, Dictionary<string, string> extra) =>
+			LogAdRevenue(networkName, revenue, currency, false, extra);
+
+		/// <summary>Revenue of one ad impression (Ad Revenue SDK API, checklist 6): mediation GoogleAdMob or ApplovinMax (<paramref name="viaMax"/>),
+		/// network = the winning source.</summary>
+		public static void LogAdRevenue(string networkName, double revenue, string currency, bool viaMax, Dictionary<string, string> extra)
 		{
 			if (!Kit.OnDevice)
 			{
 				if (Kit.PrintEvents)
 				{
-					Debug.Log($"[AppsFlyer] ad_revenue {networkName} {Kit.Num(revenue)} {currency} {Kit.Describe(extra)}");
+					Debug.Log($"[AppsFlyer] ad_revenue {(viaMax ? "ApplovinMax" : "GoogleAdMob")} {networkName} {Kit.Num(revenue)} {currency} {Kit.Describe(extra)}");
 				}
 				return;
 			}
 #if UNITY_ANDROID || UNITY_IOS
 			string cur = string.IsNullOrEmpty(currency) ? "USD" : currency;
-			Enqueue(() => AppsFlyer.logAdRevenue(new AFAdRevenueData(networkName ?? "unknown", MediationNetwork.GoogleAdMob, cur, revenue), extra));
+			MediationNetwork mediation = viaMax ? MediationNetwork.ApplovinMax : MediationNetwork.GoogleAdMob;
+			Enqueue(() => AppsFlyer.logAdRevenue(new AFAdRevenueData(networkName ?? "unknown", mediation, cur, revenue), extra));
 #endif
 		}
 	}

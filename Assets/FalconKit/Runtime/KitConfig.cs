@@ -1,7 +1,19 @@
+using System.Linq;
 using UnityEngine;
 
 namespace FalconKit
 {
+	/// <summary>Who serves the ads. Falcon's sheet: the mediation is agreed per game before the integration.</summary>
+	public enum KitMediation
+	{
+		/// <summary>Every format through Google AdMob mediation (GMA SDK; network adapters: install.ps1 -Adapters).</summary>
+		AdMob = 0,
+
+		/// <summary>AppLovin MAX (install.ps1 -Max) for interstitial / rewarded / banner / MREC / app open (Falcon checklist 33-39);
+		/// AdMob (GMA) only for the collapsible banner (Falcon 41) and for a format whose MAX unit is empty.</summary>
+		MaxAndAdMob = 1
+	}
+
 	/// <summary>
 	/// Ids + switches of the Falcon publisher stack, one asset per game: Assets/FalconKit_Game/Resources/FalconKitConfig.asset
 	/// (created by Tools ▸ FalconKit ▸ Apply Setup; kept outside Assets/FalconKit so a kit update never overwrites it).
@@ -40,6 +52,67 @@ namespace FalconKit
 		public string CollapsibleBannerUnit => useTestAdUnits ? TestCollapsibleBanner : bannerAndroid;
 		public string AppOpenUnit => useTestAdUnits ? TestAppOpen : appOpenAndroid;
 		public string MrecUnit => useTestAdUnits ? TestMrec : mrecAndroid;
+
+		[Header("Mediation (agreed with Falcon per game)")]
+		[Tooltip("AdMob = every format through AdMob mediation. MaxAndAdMob = AppLovin MAX for interstitial / rewarded / banner / MREC / app open, AdMob only for the collapsible banner and formats without a MAX unit (needs install.ps1 -Max).")]
+		public KitMediation mediation = KitMediation.AdMob;
+
+		[Header("AppLovin MAX ad units (Android, 16 hex chars; mediation = MaxAndAdMob). Empty = that format through AdMob")]
+		public string maxInterstitialAndroid = "";
+		public string maxRewardedAndroid = "";
+		[Tooltip("Bottom banner (adaptive). ShowBanner(collapsible: true) still asks AdMob for the collapsible banner (bannerAndroid above).")]
+		public string maxBannerAndroid = "";
+		public string maxMrecAndroid = "";
+		[Tooltip("AppLovin app open, resume only (Falcon 37: with MAX use AppLovin's app open and leave appOpenAndroid of AdMob empty).")]
+		public string maxAppOpenAndroid = "";
+		[Tooltip("Google advertising ids (GAID) of the test phones. MAX has no public test units: a TEST build uses MAX only when this list is not empty (these phones get MAX test ads); otherwise every format shows Google's AdMob test ads.")]
+		public string[] maxTestDeviceAdvertisingIds = new string[0];
+		[Tooltip("MAX Creative Debugger: shake the phone while an ad shows (Falcon 36). The store build turns it off.")]
+		public bool maxCreativeDebugger = true;
+
+		public const string FormatInterstitial = "interstitial";
+		public const string FormatRewarded = "rewarded";
+		public const string FormatBanner = "banner";
+		public const string FormatMrec = "mrec";
+		public const string FormatAppOpen = "app_open";
+		public static readonly string[] MaxFormats = { FormatInterstitial, FormatRewarded, FormatBanner, FormatMrec, FormatAppOpen };
+
+		public bool MaxSelected => mediation == KitMediation.MaxAndAdMob;
+
+		public bool HasMaxTestDevices => MaxTestDevices.Length > 0;
+
+		public string[] MaxTestDevices => (maxTestDeviceAdvertisingIds ?? new string[0]).Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).ToArray();
+
+		/// <summary>MAX may serve in this build: store build (real units), or a test build with MAX test devices.</summary>
+		public bool MaxActiveInThisBuild => MaxSelected && (!useTestAdUnits || HasMaxTestDevices);
+
+		/// <summary>The MAX unit typed in for <paramref name="format"/> (whatever the build).</summary>
+		public string MaxUnitField(string format)
+		{
+			switch (format)
+			{
+			case FormatInterstitial: return maxInterstitialAndroid;
+			case FormatRewarded: return maxRewardedAndroid;
+			case FormatBanner: return maxBannerAndroid;
+			case FormatMrec: return maxMrecAndroid;
+			case FormatAppOpen: return maxAppOpenAndroid;
+			default: return null;
+			}
+		}
+
+		/// <summary>The MAX unit that serves <paramref name="format"/> in this build, or null = AdMob serves it.</summary>
+		public string MaxUnit(string format)
+		{
+			if (!MaxActiveInThisBuild)
+			{
+				return null;
+			}
+			string unit = MaxUnitField(format)?.Trim();
+			return string.IsNullOrEmpty(unit) ? null : unit;
+		}
+
+		/// <summary>MAX units used in this build (MaxSdk.InitializeSdk pre-loads their adapters).</summary>
+		public string[] ActiveMaxUnits => MaxFormats.Select(MaxUnit).Where(u => u != null).Distinct().ToArray();
 
 		[Header("Ads")]
 		[Tooltip("Off = no ad SDK calls at all (rewarded reports 'not ready'). The CMP then counts as answered so tracking still starts.")]

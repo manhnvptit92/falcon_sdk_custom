@@ -10,4 +10,11 @@ và remote config. Có sẵn các event theo tài liệu Falcon.
 - Repo KHÔNG chứa AppsFlyer dev key: lấy key ở dòng 5 sheet "Hướng Dẫn Tích Hợp" của Falcon, truyền `-afDevKey <key>` khi chạy setup.
 - Mặc định là quảng cáo TEST của Google (cài xong có ads test ngay). Có ID thật của Falcon thì chạy lại setup với
   `-admobAppId … -interstitial … -rewarded … -banner … -appOpen … -mrec …` (xem CLAUDE.md). Build AAB mà còn ID test sẽ bị chặn.
+- **Chọn 1 trong 2 kiểu quảng cáo** (thống nhất với Falcon trước khi tích hợp):
+  1. **Chỉ AdMob mediation** (mặc định): `install.ps1 -Project <game> [-Adapters]`.
+  2. **MAX + AdMob**: `install.ps1 -Project <game> -Max [-Adapters]`. Khi đó MAX lo inter / rewarded / banner / MREC / app open, còn AdMob
+     chỉ lo collapsible banner. Chạy setup thêm `-mediation max -maxSdkKey <key> -maxInterstitial … -maxRewarded … -maxBanner …
+     -maxMrec … -maxAppOpen …`. SDK key MAX lấy ở dòng 33 sheet "Hướng Dẫn Tích Hợp", unit MAX là chuỗi 16 ký tự hex. MAX không có
+     unit test: bản test chỉ dùng MAX khi có `-maxTestDevices <GAID máy test>`, nếu không thì hiện quảng cáo test của Google.
+  Code trong game giống hệt nhau ở cả 2 kiểu (`KitAds.ShowRewarded`, `KitAds.ShowInterstitial`, `KitAds.ShowBanner` …).
 - Game đã lắp mẫu: Break An Egg (`Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs`).

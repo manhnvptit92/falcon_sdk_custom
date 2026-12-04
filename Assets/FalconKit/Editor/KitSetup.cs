@@ -13,6 +13,8 @@ namespace FalconKit.EditorTools
 	/// <c>-executeMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine -buildTarget Android [-admobAppId ca-app-pub-...~...]
 	/// [-interstitial|-rewarded|-banner|-appOpen|-mrec ca-app-pub-.../...] [-afDevKey &lt;AppsFlyer dev key&gt;]</c> (= how Falcon's real ids go in;
 	/// until then Google's test ads). The kit repo is public and ships NO AppsFlyer dev key: pass Falcon's (sheet 'Hướng Dẫn Tích Hợp' row 5).
+	/// AppLovin MAX (install.ps1 -Max): [-mediation max|admob] [-maxSdkKey &lt;key, sheet row 33&gt;] [-maxInterstitial|-maxRewarded|-maxBanner|
+	/// -maxMrec|-maxAppOpen &lt;16 hex&gt;] [-maxTestDevices gaid1,gaid2]. A new config picks MaxAndAdMob by itself when the MAX plugin is installed.
 	/// 1. Assets/FalconKit_Game/Resources/FalconKitConfig.asset (ad units + switches) if missing.
 	/// 2. AdMob app id into GoogleMobileAdsSettings (GMA writes it into the manifest; without one the app crashes at start, so Google's
 	///    sample app id is used until Falcon's is known).
@@ -34,6 +36,11 @@ namespace FalconKit.EditorTools
 		{
 			Run(null);
 		}
+
+		/// <summary>Assembly-qualified MAX types (null when the plugin / FalconKit.Max is not compiled in).</summary>
+		public static bool MaxPluginInstalled => Type.GetType("MaxSdk, MaxSdk.Scripts") != null;
+
+		public static bool KitMaxCompiled => Type.GetType("FalconKit.KitMax, FalconKit.Max") != null;
 
 		public static void ApplyFromCommandLine()
 		{
@@ -64,20 +71,26 @@ namespace FalconKit.EditorTools
 		private static bool Run(string admobAppId)
 		{
 			bool ok = true;
+			bool newConfig = AssetDatabase.LoadAssetAtPath<KitConfig>(ConfigPath) == null;
 			KitConfig config = EnsureConfig();
+			ok &= ApplyMediationArg(config, newConfig);
 			ok &= ApplyUnitArgs(config);
+			ok &= ApplyMaxUnitArgs(config);
 			string[] empty = new[]
 			{
-				("interstitial", config.interstitialAndroid), ("rewarded", config.rewardedAndroid), ("banner", config.bannerAndroid),
-				("app open", config.appOpenAndroid), ("mrec", config.mrecAndroid)
-			}.Where(x => string.IsNullOrWhiteSpace(x.Item2)).Select(x => x.Item1).ToArray();
+				("interstitial", config.interstitialAndroid, KitConfig.FormatInterstitial), ("rewarded", config.rewardedAndroid, KitConfig.FormatRewarded),
+				("banner", config.bannerAndroid, KitConfig.FormatBanner), ("app open", config.appOpenAndroid, KitConfig.FormatAppOpen),
+				("mrec", config.mrecAndroid, KitConfig.FormatMrec)
+			}.Where(x => string.IsNullOrWhiteSpace(x.Item2) && !(config.MaxSelected && !string.IsNullOrWhiteSpace(config.MaxUnitField(x.Item3))))
+				.Select(x => x.Item1).ToArray();
 			if (empty.Length > 0)
 			{
-				Debug.LogWarning("[FalconKit] real AdMob ad units still empty in " + ConfigPath + ": " + string.Join(", ", empty) +
-								 " (test builds use Google's test units; the store build needs the real ones)");
+				Debug.LogWarning($"[FalconKit] real {(config.MaxSelected ? "MAX / AdMob" : "AdMob")} ad units still empty in {ConfigPath}: " +
+								 string.Join(", ", empty) + " (test builds use Google's test units; the store build needs the real ones)");
 			}
 
 			ok &= SetAdMobAppId(admobAppId);
+			ok &= SetupMax(config, GetArg("-maxSdkKey"));
 
 			foreach (NamedBuildTarget target in new[] { NamedBuildTarget.Android, NamedBuildTarget.iOS, NamedBuildTarget.Standalone })
 			{
@@ -111,7 +124,8 @@ namespace FalconKit.EditorTools
 			EnsureGradleTemplates();
 			AssetDatabase.SaveAssets();
 			ok &= ResolveAndroid();
-			Debug.Log($"[FalconKit] setup {(ok ? "OK" : "with ERRORS")}: package {package}, ad units {(config.useTestAdUnits ? "Google TEST" : "REAL")}, " +
+			Debug.Log($"[FalconKit] setup {(ok ? "OK" : "with ERRORS")}: package {package}, mediation {config.mediation}, " +
+					  $"ad units {(config.useTestAdUnits ? "Google TEST" : "REAL")}, " +
 					  $"privacy policy for the store / UMP message: {FalconPrivacyPolicy}");
 			return ok;
 		}
@@ -152,6 +166,178 @@ namespace FalconKit.EditorTools
 				EditorUtility.SetDirty(config);
 			}
 			return ok;
+		}
+
+		/// <summary>-mediation admob|max. Without it a NEW config picks MaxAndAdMob when the MAX plugin is installed (install.ps1 -Max).</summary>
+		private static bool ApplyMediationArg(KitConfig config, bool newConfig)
+		{
+			string arg = GetArg("-mediation")?.Trim().ToLowerInvariant();
+			KitMediation wanted;
+			if (string.IsNullOrEmpty(arg))
+			{
+				if (!newConfig || !MaxPluginInstalled)
+				{
+					return true;
+				}
+				wanted = KitMediation.MaxAndAdMob;
+			}
+			else if (arg == "admob")
+			{
+				wanted = KitMediation.AdMob;
+			}
+			else if (arg == "max" || arg == "maxandadmob")
+			{
+				wanted = KitMediation.MaxAndAdMob;
+			}
+			else
+			{
+				Debug.LogError($"[FalconKit] -mediation '{arg}': use admob or max");
+				return false;
+			}
+			if (config.mediation != wanted)
+			{
+				config.mediation = wanted;
+				EditorUtility.SetDirty(config);
+			}
+			Debug.Log("[FalconKit] mediation " + wanted);
+			return true;
+		}
+
+		/// <summary>MAX units from the command line: -maxInterstitial / -maxRewarded / -maxBanner / -maxMrec / -maxAppOpen (16 hex chars)
+		/// + -maxTestDevices gaid1,gaid2.</summary>
+		private static bool ApplyMaxUnitArgs(KitConfig config)
+		{
+			bool ok = true;
+			bool changed = false;
+			void Set(string arg, ref string field)
+			{
+				string value = GetArg(arg)?.Trim();
+				if (string.IsNullOrEmpty(value))
+				{
+					return;
+				}
+				if (value.Length != 16 || !value.All(Uri.IsHexDigit))
+				{
+					Debug.LogError($"[FalconKit] {arg} '{value}' is not a MAX ad unit id (16 hex chars; AdMob ids ca-app-pub-… go to -interstitial …)");
+					ok = false;
+					return;
+				}
+				if (field != value)
+				{
+					field = value;
+					changed = true;
+					Debug.Log($"[FalconKit] {arg} unit {value}");
+				}
+			}
+			Set("-maxInterstitial", ref config.maxInterstitialAndroid);
+			Set("-maxRewarded", ref config.maxRewardedAndroid);
+			Set("-maxBanner", ref config.maxBannerAndroid);
+			Set("-maxMrec", ref config.maxMrecAndroid);
+			Set("-maxAppOpen", ref config.maxAppOpenAndroid);
+			string devices = GetArg("-maxTestDevices");
+			if (devices != null)
+			{
+				config.maxTestDeviceAdvertisingIds = devices.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(d => d.Trim())
+					.Where(d => d.Length > 0).ToArray();
+				changed = true;
+				Debug.Log($"[FalconKit] MAX test devices: {config.maxTestDeviceAdvertisingIds.Length}");
+			}
+			if (changed)
+			{
+				EditorUtility.SetDirty(config);
+			}
+			return ok;
+		}
+
+		/// <summary>AppLovinSettings (Integration Manager asset, Assets/MaxSdk/Resources) through reflection; created by MAX when missing.</summary>
+		private static UnityEngine.Object AppLovinSettings()
+		{
+			Type type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("AppLovinSettings", false)).FirstOrDefault(t => t != null);
+			return type?.GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.GetValue(null) as UnityEngine.Object;
+		}
+
+		/// <summary>MAX SDK key in AppLovinSettings (null when the MAX plugin is missing).</summary>
+		public static string CurrentMaxSdkKey()
+		{
+			UnityEngine.Object settings = MaxPluginInstalled ? AppLovinSettings() : null;
+			return settings == null ? null : new SerializedObject(settings).FindProperty("sdkKey")?.stringValue?.Trim();
+		}
+
+		/// <summary>MaxAndAdMob: plugin + FalconKit.Max present, SDK key (-maxSdkKey) and the AdMob app id (MAX's Google adapter writes it into
+		/// the manifest too - same value as GMA's) into AppLovinSettings, no AdMob mediation adapters next to MAX.</summary>
+		private static bool SetupMax(KitConfig config, string sdkKey)
+		{
+			bool installed = MaxPluginInstalled;
+			if (!config.MaxSelected)
+			{
+				if (!string.IsNullOrWhiteSpace(sdkKey))
+				{
+					Debug.LogError("[FalconKit] -maxSdkKey given but mediation = AdMob (add -mediation max, install.ps1 -Max)");
+					return false;
+				}
+				if (installed)
+				{
+					Debug.LogWarning("[FalconKit] AppLovin MAX plugin installed but mediation = AdMob: MAX is unused (run the setup with -mediation max, " +
+									 "or remove the com.applovin.* packages from Packages/manifest.json).");
+				}
+				return true;
+			}
+			if (!installed)
+			{
+				Debug.LogError("[FalconKit] mediation MaxAndAdMob but the AppLovin MAX plugin is missing: install.ps1 -Max (Unity closed).");
+				return false;
+			}
+			if (!KitMaxCompiled)
+			{
+				Debug.LogError("[FalconKit] MAX plugin found but FalconKit.Max did not compile: it needs com.applovin.mediation.ads >= 8.0 from UPM " +
+							   "(install.ps1 -Max) or the scripting define FALCONKIT_MAX.");
+				return false;
+			}
+			UnityEngine.Object settings = AppLovinSettings();
+			if (settings == null)
+			{
+				Debug.LogError("[FalconKit] AppLovinSettings not found (MAX Integration Manager).");
+				return false;
+			}
+			SerializedObject serialized = new SerializedObject(settings);
+			SerializedProperty key = serialized.FindProperty("sdkKey");
+			SerializedProperty admob = serialized.FindProperty("adMobAndroidAppId");
+			sdkKey = sdkKey?.Trim();
+			if (!string.IsNullOrEmpty(sdkKey))
+			{
+				if (sdkKey.Length < 40 || sdkKey.Any(char.IsWhiteSpace))
+				{
+					Debug.LogError("[FalconKit] -maxSdkKey does not look like an AppLovin SDK key (86 chars, Falcon sheet row 33)");
+					return false;
+				}
+				key.stringValue = sdkKey;
+				Debug.Log($"[FalconKit] MAX SDK key set ({sdkKey.Length} chars, {sdkKey.Substring(0, 4)}…)");
+			}
+			string appId = CurrentAdMobAppId();
+			if (admob != null && !string.IsNullOrEmpty(appId))
+			{
+				admob.stringValue = appId;
+			}
+			if (serialized.ApplyModifiedPropertiesWithoutUndo())
+			{
+				EditorUtility.SetDirty(settings);
+			}
+			if (string.IsNullOrWhiteSpace(key?.stringValue))
+			{
+				Debug.LogWarning("[FalconKit] MAX SDK key EMPTY - MAX cannot start. Pass -maxSdkKey <key> (Falcon sheet 'Hướng Dẫn Tích Hợp' row 33, " +
+								 "same key for every Falcon game) before testing MAX / a store build.");
+			}
+			string manifest = File.Exists("Packages/manifest.json") ? File.ReadAllText("Packages/manifest.json") : "";
+			if (manifest.Contains("\"com.google.ads.mobile.mediation."))
+			{
+				Debug.LogError("[FalconKit] AdMob mediation adapters (com.google.ads.mobile.mediation.*) next to MAX: the same network SDKs twice. " +
+							   "With MAX the networks come through MAX adapters - re-run install.ps1 -Max (it removes them).");
+				return false;
+			}
+			string units = string.Join(", ", KitConfig.MaxFormats.Select(f => f + " " + (string.IsNullOrWhiteSpace(config.MaxUnitField(f)) ? "AdMob" : "MAX")));
+			Debug.Log($"[FalconKit] MAX: {units}; collapsible banner AdMob; test devices {config.MaxTestDevices.Length} " +
+					  (config.HasMaxTestDevices ? "(test builds use MAX on them)" : "(test builds show Google's AdMob test ads)"));
+			return true;
 		}
 
 		/// <summary>AppsFlyer dev key in AppsFlyerSettings.asset (null when the asset is missing).</summary>
@@ -381,13 +567,26 @@ namespace FalconKit.EditorTools
 		public static IDisposable StoreBuildScope()
 		{
 			KitConfig config = KitSetup.EnsureConfig();
+			bool max = config.MaxSelected;
 			string missing = string.Join(", ", new[]
 			{
-				("interstitial", config.interstitialAndroid), ("rewarded", config.rewardedAndroid), ("banner", config.bannerAndroid)
-			}.Where(x => string.IsNullOrWhiteSpace(x.Item2)).Select(x => x.Item1));
+				("interstitial", config.interstitialAndroid, KitConfig.FormatInterstitial), ("rewarded", config.rewardedAndroid, KitConfig.FormatRewarded),
+				("banner", config.bannerAndroid, KitConfig.FormatBanner)
+			}.Where(x => string.IsNullOrWhiteSpace(x.Item2) && !(max && !string.IsNullOrWhiteSpace(config.MaxUnitField(x.Item3)))).Select(x => x.Item1));
 			if (missing.Length > 0)
 			{
-				throw new InvalidOperationException("[FalconKit] store build without real AdMob units: " + missing + " (" + KitSetup.ConfigPath + ")");
+				throw new InvalidOperationException($"[FalconKit] store build without real {(max ? "MAX / AdMob" : "AdMob")} units: {missing} ({KitSetup.ConfigPath})");
+			}
+			if (max)
+			{
+				if (!KitSetup.KitMaxCompiled)
+				{
+					throw new InvalidOperationException("[FalconKit] mediation MaxAndAdMob but the MAX plugin / FalconKit.Max is missing (install.ps1 -Max).");
+				}
+				if (string.IsNullOrEmpty(KitSetup.CurrentMaxSdkKey()))
+				{
+					throw new InvalidOperationException("[FalconKit] store build without the MAX SDK key - run the setup with -maxSdkKey <key> (Falcon sheet row 33).");
+				}
 			}
 			string appId = KitSetup.CurrentAdMobAppId();
 			if (string.IsNullOrWhiteSpace(appId) || appId == KitSetup.SampleAdMobAppId)
@@ -404,10 +603,11 @@ namespace FalconKit.EditorTools
 			config.purchaseConnectorSandbox = false;
 			config.openAdInspector = false;
 			config.umpDebugAsEea = false;
+			config.maxCreativeDebugger = false;
 			config.adsEnabled = true;
 			EditorUtility.SetDirty(config);
 			AssetDatabase.SaveAssets();
-			Debug.Log("[FalconKit] store build: real ad units, AppsFlyer debug off, Purchase Connector live.");
+			Debug.Log($"[FalconKit] store build: mediation {config.mediation}, real ad units, AppsFlyer debug off, Purchase Connector live.");
 			return new Restore(config, json);
 		}
 	}

@@ -529,12 +529,20 @@ namespace FalconKit
 			}
 		}
 
-		/// <summary>One paid impression: Firebase ad_impression (checklist 39 / 45) + AppsFlyer ad revenue + day-1 LTV conversions.</summary>
-		internal static void AdRevenue(string format, string adUnit, string placement, string source, double value, string currency, string precision)
+		/// <summary>ad_impression ad_platform of the GMA path.</summary>
+		internal const string PlatformAdMob = "AdMob";
+
+		/// <summary>ad_impression ad_platform of the AppLovin MAX path (Falcon's own MAX add-on FalconMediationMax sends "MAX").</summary>
+		internal const string PlatformMax = "MAX";
+
+		/// <summary>One paid impression: Firebase ad_impression (checklist 39 / 45) + AppsFlyer ad revenue + day-1 LTV conversions.
+		/// <paramref name="value"/> in <paramref name="currency"/> units (AdMob micros already divided).</summary>
+		internal static void AdRevenue(string format, string adUnit, string placement, string source, double value, string currency, string precision,
+			string platform = PlatformAdMob)
 		{
 			KitFirebase.LogEvent("ad_impression", new Dictionary<string, object>
 			{
-				{ "ad_platform", "AdMob" },
+				{ "ad_platform", platform },
 				{ "ad_source", source ?? "" },
 				{ "ad_unit_name", adUnit ?? "" },
 				{ "ad_format", format ?? "" },
@@ -542,7 +550,7 @@ namespace FalconKit
 				{ "value", value },
 				{ "currency", currency ?? "USD" }
 			});
-			KitAppsFlyer.LogAdRevenue(source, value, currency, new Dictionary<string, string>
+			KitAppsFlyer.LogAdRevenue(source, value, currency, platform == PlatformMax, new Dictionary<string, string>
 			{
 				{ "ad_unit", adUnit ?? "" },
 				{ "ad_type", format ?? "" },

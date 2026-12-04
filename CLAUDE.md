@@ -4,7 +4,7 @@ Reusable copy of what RobotRacing (falcon_sdk) and IdleClicker (falcon_sdk) buil
 Firebase → Falcon data4game logs + remote config, wired the way Falcon's checklist ("Hướng Dẫn Tích Hợp" 11.11.25) and event sheet
 want. Game code calls `KitAds` / `Track` / `KitRemoteConfig`; the kit fans out to every SDK.
 Reference integration: `D:/UnityProject/BreakAnEgg/Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs` (adapter onto a
-game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.0.1. Android first; iOS paths compile but are untested.
+game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.1.0. Android first; iOS paths compile but are untested.
 
 **Ads are TEST by default (user 2026-12-02: "để ID test, các phiên khác import vào có ads test luôn, sau thay ID là được").** After
 install + setup a game shows Google's test ads at once (sample AdMob app id + test units, `useTestAdUnits` on) — no ids needed to
@@ -22,18 +22,35 @@ AAB that would still carry test ads fails at build time (`KitBuildGuard`).
 | EDM4U | 1.2.189 (OpenUPM) | manifest |
 | Firebase app / analytics / crashlytics / messaging | 13.12.0 tgz | `Packages/*.tgz` |
 | Play common / core / review | 1.9.2 / 1.8.5 / 1.8.3 tgz | `Packages/*.tgz` |
-| AdMob mediation adapters (optional `-Adapters`) | applovin 8.7.7, bidmachine 1.5.3, bigo 3.1.0, dtexchange 3.7.0, inmobi 5.4.1, ironsource 4.9.0, liftoffmonetize 5.7.10, metaaudiencenetwork 3.20.1, mintegral 2.2.7, moloco 3.11.0, pangle 7.3.0, unity 3.22.0 | manifest |
-| Kit code | runtime `FalconKit`, editor `FalconKit.Editor`, tests `FalconKit.Tests` | `Assets/FalconKit` |
+| AdMob mediation adapters (optional `-Adapters`, AdMob mode only) | applovin 8.7.7, bidmachine 1.5.3, bigo 3.1.0, dtexchange 3.7.0, inmobi 5.4.1, ironsource 4.9.0, liftoffmonetize 5.7.10, metaaudiencenetwork 3.20.1, mintegral 2.2.7, moloco 3.11.0, pangle 7.3.0, unity 3.22.0 | manifest |
+| AppLovin MAX (optional `-Max`) | `com.applovin.mediation.ads` **8.7.1** (Android SDK 13.7.1; Falcon 33 wants 13.0.0+) + Google / Google Ad Manager adapters 25.5.0.0, AppLovin's UPM registry | manifest |
+| MAX adapters (`-Max -Adapters`, Falcon 34, Android) | ironsource 9.8.0, fyber (DT Exchange) 8.5.1, inmobi 11.5.1, vungle (Liftoff) 7.8.1, facebook (Meta) 6.22.1, mintegral 17.2.21, bytedance (Pangle) 8.4.0.6, smaato 23.3.0, unityads 4.22.0, bidmachine 3.8.0.1, moloco 4.15.0, verve 3.10.0, yandex 8.6.0, bigoads 6.2.0 | manifest |
+| Kit code | runtime `FalconKit`, editor `FalconKit.Editor`, tests `FalconKit.Tests`, MAX backend `FalconKit.Max` (compiles only when `com.applovin.mediation.ads` >= 8.0 is installed — asmdef versionDefine — or `FALCONKIT_MAX` is defined) | `Assets/FalconKit` |
 
-Remote config is Falcon's (data4game), not Firebase's (RobotRacing user 2026-11-18). No MAX / LevelPlay / Adjust here: Falcon's sheet
-says the mediation is agreed per game; RobotRacing + IdleClicker chose AdMob. Ask the user before switching.
+Remote config is Falcon's (data4game), not Firebase's (RobotRacing user 2026-11-18). No LevelPlay / Adjust here.
+
+## Mediation: two modes (user 2026-12-04: "1 là MAX + AdMob, 2 là chỉ AdMob mediation") — agreed with Falcon per game
+`FalconKitConfig.mediation`; the game API (`KitAds.*`) is the same in both, only the setup differs. RobotRacing + IdleClicker are AdMob.
+| | `AdMob` (default) | `MaxAndAdMob` |
+|---|---|---|
+| install | `install.ps1` [`-Adapters`] | `install.ps1 -Max` [`-Adapters`] (removes AdMob mediation adapters: same network SDKs twice) |
+| interstitial / rewarded / banner / MREC / app open | AdMob units | MAX units (`-maxInterstitial -maxRewarded -maxBanner -maxMrec -maxAppOpen`, 16 hex); a format with an EMPTY MAX unit falls back to its AdMob unit |
+| collapsible banner (Falcon 41) | AdMob | AdMob: `ShowBanner(collapsible: true)` puts an AdMob collapsible banner over the MAX one until the next plain `ShowBanner()`; a failed load = MAX banner stays |
+| app open (Falcon 37) | AdMob | AppLovin's; leave the AdMob `appOpenAndroid` EMPTY ("đã dùng AOA của Applovin thì ko dùng AOA của Admob nữa") |
+| revenue | `ad_impression` ad_platform `AdMob` (micros × 0.000001), AF `MediationNetwork.GoogleAdMob` | ad_platform `MAX` (as Falcon's own FalconMediationMax add-on), USD as is, AF `MediationNetwork.ApplovinMax` |
+| debugger (`KitAds.OpenAdInspector`) | AdMob Ad Inspector | MAX Mediation Debugger; Creative Debugger on in test builds (Falcon 36) |
+| TEST builds | Google test units | MAX has NO public test units: MAX is used only when `maxTestDeviceAdvertisingIds` (`-maxTestDevices gaid,…`) lists the testers' GAIDs (they get MAX test ads); otherwise every format shows Google's AdMob test ads |
+Order: UMP (CMP) first, then MobileAds + MaxSdk.InitializeSdk in parallel (MAX networks read the TCF string UMP stored; MAX's own consent
+flow stays off). MAX user id = Falcon DeviceId. SDK key lives in `Assets/MaxSdk/Resources/AppLovinSettings.asset` (Integration Manager;
+`MaxSdk.SetSdkKey` is deprecated in 8.x) and KitSetup copies the AdMob app id there too (MAX's Google adapter writes it into the manifest
+as well, same value as GMA's). Not done: APS / Amazon (Falcon 35, banner + MREC), iOS MAX adapters.
 
 ## Install into a game (Unity closed; works on PC 2 too — PowerShell only)
 ```
 git clone https://github.com/manhnvptit92/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull; PUBLIC repo, needs git-lfs)
-powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Adapters] [-Update]
+powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Max] [-Adapters] [-Update]
 unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine [-Extra '-afDevKey <key>']   (no ids = test ads, no key = AppsFlyer off)
-unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 tests, must pass)
+unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (14 tests, must pass)
 ```
 - `install.ps1`: copies `Assets/Falcon|AppsFlyer|FalconKit` (+ .meta = same GUIDs everywhere) and the tgz, adds deps + OpenUPM
   scoped registry to `Packages/manifest.json`, `USE_APPSFLYER` to Android / iPhone / Standalone defines (without it the Falcon assembly
@@ -45,6 +62,10 @@ unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 
   into GoogleMobileAdsSettings (Google's sample id until Falcon's is passed — GMA crashes at launch with none), Gradle templates
   (`Assets/Plugins/Android/mainTemplate.gradle`, `gradleTemplate.properties`, `settingsTemplate.gradle`; Unity 2022 also gets the R8 /
   androidx.browser fixes), EDM4U resolve, `-afDevKey` into AppsFlyerSettings.asset. Checks google-services.json package, Unity splash logo. Idempotent.
+  MAX: `-mediation max|admob` (a NEW config picks max by itself when the MAX plugin is installed), `-maxSdkKey`, `-max<Format>` units,
+  `-maxTestDevices`; errors when MaxAndAdMob lacks the plugin / FalconKit.Max or AdMob adapters sit next to MAX.
+- Lab project to try kit changes in both modes (not a game): `D:/UnityBuildCache/falconkit_lab` (Unity 6000.3.16f1, kit installed with
+  `-Max -Adapters`, FAKE MAX key / units). Re-run install.ps1 `-Update` there, then setup + tests; delete it freely.
 - Back up `Packages/manifest.json`, `packages-lock.json`, `ProjectSettings/ProjectSettings.asset` into the project's `_Backup` first.
 
 ## Per-game ids — ask the user (they come from Falcon); never invent them
@@ -52,6 +73,8 @@ unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (9 
 |---|---|---|
 | AdMob app id `ca-app-pub-…~…` | `-admobAppId` of KitSetup → GoogleMobileAdsSettings | Google sample id (test ads) |
 | AdMob units `ca-app-pub-…/…`: inter, rewarded, banner, app open, mrec | `-interstitial -rewarded -banner -appOpen -mrec` of KitSetup → `FalconKitConfig.asset` (`*Android`) | Google test units; store build refuses missing inter / rewarded / banner, empty app open / mrec = that format off |
+| MAX SDK key (MaxAndAdMob) | `-maxSdkKey` of KitSetup → `Assets/MaxSdk/Resources/AppLovinSettings.asset`. Falcon's AppLovin account key (sheet row 33), same for all Falcon games. **Never commit it here** (public repo) | MAX cannot start (warning); store build refuses |
+| MAX units (MaxAndAdMob) `16 hex` | `-maxInterstitial -maxRewarded -maxBanner -maxMrec -maxAppOpen` → `FalconKitConfig.asset` (`max*Android`) | that format through AdMob |
 | AppsFlyer dev key | `-afDevKey` of KitSetup → `Assets/AppsFlyer/Resources/AppsFlyerSettings.asset`. Falcon's account key (sheet "Hướng Dẫn Tích Hợp" row 5), same for all Falcon games. **The repo is public and ships the key EMPTY (purged from history 2026-12-04) — never commit it here**; it lives only in the games' own (private) repos | AppsFlyer off (warning); store build refuses |
 | `google-services.json` | `Assets/` (package must match) | Firebase off |
 | Package name, game on data4game dashboard (checklist 50, done by Falcon / user by hand) | Player settings | Falcon logs answer "Package not exist" |
@@ -64,6 +87,9 @@ unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.Editor
 ```
 Log must show `[FalconKit] AdMob app id ca-app-pub-…` + one `[FalconKit] -<format> unit …` line per id. Test APKs still use Google's
 test units after this (never click real own ads); the store AAB build wraps `KitBuild.StoreBuildScope()`.
+MAX game: same call + `-mediation max -maxSdkKey <key> -maxInterstitial … -maxRewarded … -maxBanner … -maxMrec … -maxAppOpen …`
+(+ `-banner ca-app-pub-…/…` of AdMob for the collapsible banner; no AdMob `-appOpen`). Log: `[FalconKit] MAX SDK key set`,
+`[FalconKit] MAX: interstitial MAX, rewarded MAX, …`.
 
 ## What the game must call (everything else is automatic)
 | Game moment | Call |
@@ -136,12 +162,16 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 - PlayerPrefs keys used by the kit start with `fk_`.
 
 ## Verify (say "editor only" vs "device" when reporting)
-- Editor: `[FalconKit] 1.0.0 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
+- Editor: `[FalconKit] 1.1.0 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
   grants, interstitial "shows" instantly) so call sites can be exercised in PlayMode tests.
 - Device / emulator logcat (`-s Unity`), in order: `[Consent] CMP done` → `[Ads] MobileAds initialized` + one `adapter …` line per network
   → `[AppsFlyer] Started via Falcon - AppsFlyer ID …, SDK 6.18.1` → Falcon `------conversionData : {"af_status":"Organic"…}` (= server
   accepted app + dev key; 404 = app unknown to Falcon's AppsFlyer) → `[Firebase] Analytics / Messaging on after the CMP` →
   `[RemoteConfig] Falcon (cache|download)`. Emulator recipe + `appsflyer-data.xml sentSuccessfully` check: falcon-sdk-appsflyer.md.
+- MaxAndAdMob on a device: `[Ads] mediation MaxAndAdMob, MAX 8.7.1: interstitial MAX, …` (or the "TEST build without
+  maxTestDeviceAdvertisingIds" line = Google test ads everywhere) → `[Ads] MAX 8.7.1 initialize (n units)` → `[Ads] MAX initialized`
+  (+ AppLovin's own `AppLovinSdk` logcat tag, verbose in test builds); `ad_impression` with ad_platform MAX. Mediation Debugger
+  (`KitAds.OpenAdInspector`) lists every adapter as integrated. Not yet run on a device (2026-12-04: editor + lab compile / tests only).
 - Static: APK `assets/bin/Data/Managed/Metadata/global-metadata.dat` contains `FalconAppsFlyerAndAdjust`; dex has
   `com/appsflyer/unity/AppsFlyerAndroidWrapper`, no `AppsFlyerRPCBridge` (7.x); manifest has `firebase_analytics_collection_enabled=false`.
 

@@ -18,7 +18,7 @@ namespace FalconKit
 	/// </summary>
 	public static class Kit
 	{
-		public const string Version = "1.0.1";
+		public const string Version = "1.1.0";
 
 		/// <summary>Current progress level of the player (1-based). Falcon logs (maxPassedLevel), af_level and the "level" user
 		/// property use it. Set it once at boot, e.g. <c>Kit.LevelProvider = () => Save.Level;</c></summary>

@@ -20,6 +20,9 @@ namespace FalconKit
 	/// </list>
 	/// Editor / PC / KitConfig.adsEnabled = false: no SDK; rewarded and interstitial are "shown" at once (events printed, reward granted)
 	/// so game flows and call sites can be tested.
+	/// Mediation (<see cref="KitConfig.mediation"/>): AdMob = every format through GMA. MaxAndAdMob = a format with a MAX unit goes through
+	/// AppLovin MAX (<see cref="IKitMaxAds"/>, assembly FalconKit.Max), the collapsible banner and formats without a MAX unit through GMA.
+	/// The game API is the same in both modes.
 	/// </summary>
 	public static class KitAds
 	{
@@ -49,6 +52,20 @@ namespace FalconKit
 
 		private static bool _adsRemoved;
 
+		/// <summary>MAX backend (FalconKit.Max registers it at load when the AppLovin MAX plugin is in the project).</summary>
+		internal static IKitMaxAds Max;
+
+		/// <summary>The AppLovin MAX plugin + FalconKit.Max are in this build.</summary>
+		public static bool MaxAvailable => Max != null;
+
+		/// <summary>MaxSdk.InitializeSdk finished (mediation MaxAndAdMob, after the CMP).</summary>
+		public static bool MaxInitialized { get; private set; }
+
+		private static bool _maxInitStarted, _maxBannerVisible;
+
+		/// <summary>The MAX unit serving <paramref name="format"/> in this build, or null = GMA serves it.</summary>
+		private static string MaxUnitFor(string format) => Max != null ? Config.MaxUnit(format) : null;
+
 		/// <summary>No Ads purchased: interstitial / app open / banner / MREC off (rewarded stays). Set it at boot and after the purchase.</summary>
 		public static bool AdsRemoved
 		{
@@ -59,6 +76,7 @@ namespace FalconKit
 				if (value)
 				{
 					DestroyBanner();
+					DestroyMaxBanner();
 					HideMrec();
 				}
 			}
@@ -69,7 +87,8 @@ namespace FalconKit
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 		private static void ResetStatics()
 		{
-			Initialized = FullscreenShowing = false;
+			Initialized = FullscreenShowing = MaxInitialized = false;
+			_maxInitStarted = _maxBannerVisible = false;
 			LastFullscreenClosedAt = -9999f;
 			Ready = null;
 			AppOpenFilter = null;
@@ -105,6 +124,7 @@ namespace FalconKit
 				Log(Kit.OnDevice ? "KitConfig.adsEnabled is off - no ad SDK, CMP counted as answered." : "Editor / PC - no ad SDK (mock ads).");
 				return;
 			}
+			LogMediation();
 			MobileAds.RaiseAdEventsOnUnityMainThread = true;
 			List<string> testDevices = new List<string>(Config.admobTestDeviceIds ?? Array.Empty<string>());
 			MobileAds.SetRequestConfiguration(new RequestConfiguration { TestDeviceIds = testDevices });
@@ -141,6 +161,30 @@ namespace FalconKit
 			}));
 		}
 
+		private static void LogMediation()
+		{
+			if (!Config.MaxSelected)
+			{
+				Log("mediation AdMob");
+				return;
+			}
+			if (Max == null)
+			{
+				Debug.LogError("[Ads] mediation MaxAndAdMob but the AppLovin MAX plugin / FalconKit.Max is not in this build (install.ps1 -Max) - " +
+							   "every format goes through AdMob.");
+				return;
+			}
+			if (!Config.MaxActiveInThisBuild)
+			{
+				Log($"mediation MaxAndAdMob, MAX {Max.SdkVersion}: TEST build without maxTestDeviceAdvertisingIds - MAX has no public test units, " +
+					"so every format shows Google's AdMob TEST ads. Add the phones' GAIDs to test MAX itself.");
+				return;
+			}
+			string units = string.Join(", ", Array.ConvertAll(KitConfig.MaxFormats, f => f + (MaxUnitFor(f) != null ? " MAX" : " AdMob")));
+			Log($"mediation MaxAndAdMob, MAX {Max.SdkVersion}: {units}, collapsible banner AdMob" +
+				(Config.useTestAdUnits ? $" (TEST build: MAX test devices {string.Join(",", Config.MaxTestDevices)})" : ""));
+		}
+
 		private static void InitializeSdk()
 		{
 			if (_initStarted)
@@ -148,6 +192,7 @@ namespace FalconKit
 				return;
 			}
 			_initStarted = true;
+			InitializeMax();
 			MobileAds.Initialize(status => Kit.Post(() =>
 			{
 				Initialized = true;
@@ -163,7 +208,7 @@ namespace FalconKit
 				LoadInterstitial();
 				LoadRewarded();
 				LoadAppOpen();
-				if (Config.openAdInspector)
+				if (Config.openAdInspector && !Config.MaxActiveInThisBuild)
 				{
 					OpenAdInspector();
 				}
@@ -197,11 +242,17 @@ namespace FalconKit
 			}));
 		}
 
-		/// <summary>AdMob Ad Inspector (registered test devices only; Falcon's "mediation debugger").</summary>
+		/// <summary>Mediation debugger: MAX's Mediation Debugger when MAX serves ads in this build, else AdMob's Ad Inspector (registered test
+		/// devices only).</summary>
 		public static void OpenAdInspector()
 		{
 			if (!UsesSdk)
 			{
+				return;
+			}
+			if (MaxInitialized && Config.ActiveMaxUnits.Length > 0)
+			{
+				Max.OpenMediationDebugger();
 				return;
 			}
 			MobileAds.OpenAdInspector(error => Kit.Post(() =>
@@ -285,10 +336,25 @@ namespace FalconKit
 		private static InterstitialAd _inter;
 		private static bool _interLoading;
 
-		public static bool IsInterstitialReady => !UsesSdk || (_inter != null && _inter.CanShowAd());
+		public static bool IsInterstitialReady
+		{
+			get
+			{
+				if (!UsesSdk)
+				{
+					return true;
+				}
+				string max = MaxUnitFor(KitConfig.FormatInterstitial);
+				return max != null ? MaxInitialized && Max.IsFullscreenReady(KitConfig.FormatInterstitial, max) : _inter != null && _inter.CanShowAd();
+			}
+		}
 
 		private static void LoadInterstitial()
 		{
+			if (LoadOnMax(KitConfig.FormatInterstitial))
+			{
+				return;
+			}
 			string unit = Config.InterstitialUnit;
 			if (!Initialized || _interLoading || _inter != null || string.IsNullOrEmpty(unit) || AdsRemoved)
 			{
@@ -352,7 +418,7 @@ namespace FalconKit
 				Kit.Safe(onClosed, "interstitial closed");
 				return true;
 			}
-			if (_inter == null || !_inter.CanShowAd())
+			if (!IsInterstitialReady)
 			{
 				Track.AdNotReady("interstitial", placement);
 				LoadInterstitial();
@@ -362,7 +428,15 @@ namespace FalconKit
 			BeginFullscreen("interstitial", placement, _ => onClosed?.Invoke());
 			Track.AdShow("interstitial", placement);
 			KitPacing.InterstitialShown();
-			_inter.Show();
+			string max = MaxUnitFor(KitConfig.FormatInterstitial);
+			if (max != null)
+			{
+				Max.ShowFullscreen(KitConfig.FormatInterstitial, max, placement);
+			}
+			else
+			{
+				_inter.Show();
+			}
 			return true;
 		}
 
@@ -379,7 +453,8 @@ namespace FalconKit
 				{
 					return true;
 				}
-				bool ready = _rewarded != null && _rewarded.CanShowAd();
+				string max = MaxUnitFor(KitConfig.FormatRewarded);
+				bool ready = max != null ? MaxInitialized && Max.IsFullscreenReady(KitConfig.FormatRewarded, max) : _rewarded != null && _rewarded.CanShowAd();
 				if (!ready)
 				{
 					LoadRewarded();
@@ -390,6 +465,10 @@ namespace FalconKit
 
 		private static void LoadRewarded()
 		{
+			if (LoadOnMax(KitConfig.FormatRewarded))
+			{
+				return;
+			}
 			string unit = Config.RewardedUnit;
 			if (!Initialized || _rewardedLoading || _rewarded != null || string.IsNullOrEmpty(unit))
 			{
@@ -452,16 +531,21 @@ namespace FalconKit
 				Kit.Safe(() => done?.Invoke(true), "rewarded callback");
 				return;
 			}
-			if (_rewarded == null || !_rewarded.CanShowAd())
+			if (!IsRewardedReady)
 			{
 				Track.AdNotReady("rewarded", placement);
-				LoadRewarded();
 				Kit.Safe(() => done?.Invoke(false), "rewarded callback");
 				return;
 			}
 			BeginFullscreen("rewarded", placement, done);
 			ShowContext context = _current;
 			Track.AdShow("rewarded", placement);
+			string max = MaxUnitFor(KitConfig.FormatRewarded);
+			if (max != null)
+			{
+				Max.ShowFullscreen(KitConfig.FormatRewarded, max, placement); // reward: MaxRewardEarned
+				return;
+			}
 			_rewarded.Show(reward => Kit.Post(() =>
 			{
 				if (!context.Earned)
@@ -479,11 +563,27 @@ namespace FalconKit
 		private static DateTime _appOpenLoadedAt;
 
 		/// <summary>An app open ad expires 4 h after it loaded (Google).</summary>
-		public static bool IsAppOpenReady =>
-			UsesSdk && _appOpen != null && _appOpen.CanShowAd() && (DateTime.UtcNow - _appOpenLoadedAt).TotalHours < 4;
+		public static bool IsAppOpenReady
+		{
+			get
+			{
+				if (!UsesSdk)
+				{
+					return false;
+				}
+				string max = MaxUnitFor(KitConfig.FormatAppOpen);
+				return max != null
+					? MaxInitialized && Max.IsFullscreenReady(KitConfig.FormatAppOpen, max)
+					: _appOpen != null && _appOpen.CanShowAd() && (DateTime.UtcNow - _appOpenLoadedAt).TotalHours < 4;
+			}
+		}
 
 		private static void LoadAppOpen()
 		{
+			if (LoadOnMax(KitConfig.FormatAppOpen))
+			{
+				return;
+			}
 			string unit = Config.AppOpenUnit;
 			if (!Initialized || _appOpenLoading || IsAppOpenReady || string.IsNullOrEmpty(unit) || AdsRemoved)
 			{
@@ -537,7 +637,14 @@ namespace FalconKit
 				Kit.Safe(onClosed, "app open closed");
 				return false;
 			}
-			BeginFullscreen("app_open", string.IsNullOrEmpty(placement) ? "resume" : placement, _ => onClosed?.Invoke());
+			placement = string.IsNullOrEmpty(placement) ? "resume" : placement;
+			BeginFullscreen("app_open", placement, _ => onClosed?.Invoke());
+			string max = MaxUnitFor(KitConfig.FormatAppOpen);
+			if (max != null)
+			{
+				Max.ShowFullscreen(KitConfig.FormatAppOpen, max, placement);
+				return true;
+			}
 			AppOpenAd ad = _appOpen;
 			ad.Show();
 			return true;
@@ -606,6 +713,21 @@ namespace FalconKit
 			bool adaptive = KitRemoteConfig.GetBool(KitRemoteConfig.AdaptiveBannerEnable, true);
 			bool wantCollapsible = collapsible && adaptive && Time.realtimeSinceStartup - _lastCollapsibleAt >= Config.collapsibleBannerInterval &&
 								   !string.IsNullOrEmpty(Config.CollapsibleBannerUnit);
+			if (MaxUnitFor(KitConfig.FormatBanner) != null)
+			{
+				// MAX banner; a collapsible request (Falcon 41: AdMob only) puts an AdMob collapsible banner over it until the next plain
+				// ShowBanner(), which goes back to the MAX banner. The MAX banner stays visible while the AdMob one loads.
+				if (wantCollapsible)
+				{
+					CreateBanner(true, true);
+				}
+				else if (!collapsible && _banner != null)
+				{
+					DestroyBanner();
+				}
+				ApplyBannerVisibility();
+				return;
+			}
 			if (_banner == null || adaptive != _bannerAdaptive || wantCollapsible)
 			{
 				CreateBanner(adaptive, wantCollapsible);
@@ -620,7 +742,9 @@ namespace FalconKit
 		}
 
 		/// <summary>Screen pixels the banner covers (0 when hidden / not loaded) - move HUD elements up by this.</summary>
-		public static float BannerHeightPixels => _banner != null && _bannerLoaded && _bannerVisible ? _banner.GetHeightInPixels() : 0f;
+		public static float BannerHeightPixels =>
+			_banner != null && _bannerLoaded && _bannerVisible ? _banner.GetHeightInPixels() :
+			_maxBannerVisible && Max != null && Max.BannerLoaded ? Max.BannerHeightPixels : 0f;
 
 		private static void CreateBanner(bool adaptive, bool collapsible)
 		{
@@ -667,6 +791,12 @@ namespace FalconKit
 					return;
 				}
 				Track.AdLoadFailed(format, ErrorText(error));
+				if (collapsible && MaxUnitFor(KitConfig.FormatBanner) != null)
+				{
+					DestroyBanner(); // MAX mode: no collapsible this time, the MAX banner keeps the slot
+					ApplyBannerVisibility();
+					return;
+				}
 				if (!_bannerLoaded)
 				{
 					view.Hide();
@@ -698,13 +828,38 @@ namespace FalconKit
 			_banner = null;
 		}
 
+		private static void DestroyMaxBanner()
+		{
+			if (Max != null && _maxBannerVisible)
+			{
+				Max.HideBanner();
+			}
+			_maxBannerVisible = false;
+			Max?.DestroyBanner();
+		}
+
 		private static void ApplyBannerVisibility()
 		{
+			bool want = _bannerWanted && !AdsRemoved && !FullscreenShowing;
+			string maxUnit = MaxUnitFor(KitConfig.FormatBanner);
+			if (maxUnit != null && MaxInitialized && Initialized)
+			{
+				bool maxWant = want && !(_banner != null && _bannerLoaded); // an AdMob collapsible banner covers the slot
+				if (maxWant && !_maxBannerVisible)
+				{
+					Max.ShowBanner(maxUnit, BannerPlacement, KitRemoteConfig.GetBool(KitRemoteConfig.AdaptiveBannerEnable, true));
+					_maxBannerVisible = true;
+				}
+				else if (!maxWant && _maxBannerVisible)
+				{
+					Max.HideBanner();
+					_maxBannerVisible = false;
+				}
+			}
 			if (_banner == null || !_bannerLoaded)
 			{
 				return;
 			}
-			bool want = _bannerWanted && !AdsRemoved && !FullscreenShowing;
 			if (want && !_bannerVisible)
 			{
 				_banner.Show();
@@ -729,6 +884,17 @@ namespace FalconKit
 		/// </summary>
 		public static bool ShowMrec(string placement, Rect screenRect)
 		{
+			string max = MaxUnitFor(KitConfig.FormatMrec);
+			if (max != null)
+			{
+				if (!UsesSdk || !MaxInitialized || AdsRemoved)
+				{
+					return false;
+				}
+				_mrecWanted = true;
+				_mrecPlacement = string.IsNullOrEmpty(placement) ? "mrec" : placement;
+				return Max.ShowMrec(max, _mrecPlacement, screenRect.center, true);
+			}
 			if (!UsesSdk || !Initialized || AdsRemoved || string.IsNullOrEmpty(Config.MrecUnit))
 			{
 				return false;
@@ -761,6 +927,19 @@ namespace FalconKit
 		{
 			get
 			{
+				string max = MaxUnitFor(KitConfig.FormatMrec);
+				if (max != null)
+				{
+					if (!UsesSdk || !MaxInitialized || AdsRemoved)
+					{
+						return false;
+					}
+					if (!Max.MrecLoaded)
+					{
+						Max.ShowMrec(max, _mrecPlacement, new Vector2(Screen.width / 2f, Screen.height / 2f), false); // create hidden = load
+					}
+					return Max.MrecLoaded;
+				}
 				if (!UsesSdk || !Initialized || AdsRemoved || string.IsNullOrEmpty(Config.MrecUnit))
 				{
 					return false;
@@ -830,6 +1009,7 @@ namespace FalconKit
 		public static void HideMrec()
 		{
 			_mrecWanted = false;
+			Max?.HideMrec();
 			if (_mrec != null && _mrecVisible)
 			{
 				_mrec.Hide();
@@ -845,7 +1025,7 @@ namespace FalconKit
 			{
 				return;
 			}
-			if (_bannerWanted && _banner == null && !_bannerRetryPending && !AdsRemoved)
+			if (_bannerWanted && _banner == null && !_bannerRetryPending && !AdsRemoved && MaxUnitFor(KitConfig.FormatBanner) == null)
 			{
 				ShowBanner();
 			}
@@ -869,7 +1049,133 @@ namespace FalconKit
 			}
 			// AdMob reports micros (Falcon checklist 45: x 0.000001)
 			Track.AdRevenue(format, unit, placement ?? _current?.Placement ?? format, string.IsNullOrEmpty(source) ? "AdMob" : source,
-				value.Value / 1_000_000d, string.IsNullOrEmpty(value.CurrencyCode) ? "USD" : value.CurrencyCode, value.Precision.ToString());
+				value.Value / 1_000_000d, string.IsNullOrEmpty(value.CurrencyCode) ? "USD" : value.CurrencyCode, value.Precision.ToString(),
+				Track.PlatformAdMob);
+		}
+
+		// ───────────── AppLovin MAX (mediation MaxAndAdMob) ─────────────
+
+		private static void InitializeMax()
+		{
+			string[] units = Max != null ? Config.ActiveMaxUnits : Array.Empty<string>();
+			if (_maxInitStarted || units.Length == 0)
+			{
+				return;
+			}
+			_maxInitStarted = true;
+			Log($"MAX {Max.SdkVersion} initialize ({units.Length} units)");
+			Max.Initialize(Config, units, ok =>
+			{
+				MaxInitialized = true;
+				Log("MAX initialized" + (ok ? "" : " - NOT successfully (SDK key in AppLovinSettings? network?)"));
+				LoadInterstitial();
+				LoadRewarded();
+				LoadAppOpen();
+				ApplyBannerVisibility();
+				if (Config.openAdInspector)
+				{
+					OpenAdInspector();
+				}
+			});
+		}
+
+		/// <summary>MAX serves <paramref name="format"/>: (re)load it there. True = GMA must not load it.</summary>
+		private static bool LoadOnMax(string format)
+		{
+			string unit = MaxUnitFor(format);
+			if (unit == null)
+			{
+				return false;
+			}
+			if (MaxInitialized && !(AdsRemoved && format != KitConfig.FormatRewarded))
+			{
+				Max.LoadFullscreen(format, unit);
+			}
+			return true;
+		}
+
+		private static void LoadMaxAgain(string format)
+		{
+			switch (format)
+			{
+			case KitConfig.FormatInterstitial:
+				LoadInterstitial();
+				break;
+			case KitConfig.FormatRewarded:
+				LoadRewarded();
+				break;
+			case KitConfig.FormatAppOpen:
+				LoadAppOpen();
+				break;
+			}
+		}
+
+		internal static void MaxLoaded(string format)
+		{
+			Succeeded(format);
+			Track.AdLoaded(format);
+		}
+
+		internal static void MaxLoadFailed(string format, string error)
+		{
+			Track.AdLoadFailed(format, error);
+			if (format != KitConfig.FormatBanner && format != KitConfig.FormatMrec) // MAX views retry on their own
+			{
+				RetryLater(format, () => LoadMaxAgain(format));
+			}
+		}
+
+		internal static void MaxDisplayed(string format) => Track.AdDisplayed(format, _current?.Placement);
+
+		internal static void MaxDisplayFailed(string format, string error)
+		{
+			Track.AdShowFailed(format, _current?.Placement, error);
+			if (_current != null && _current.Format == format)
+			{
+				EndFullscreen(_current, false);
+			}
+			LoadMaxAgain(format);
+		}
+
+		internal static void MaxHidden(string format)
+		{
+			if (_current != null && _current.Format == format)
+			{
+				EndFullscreen(_current, true);
+			}
+			LoadMaxAgain(format);
+		}
+
+		internal static void MaxClicked(string format)
+		{
+			if (format == KitConfig.FormatBanner || format == KitConfig.FormatMrec)
+			{
+				SuppressNextAppOpen();
+				Track.AdClicked(format, format == KitConfig.FormatBanner ? BannerPlacement : _mrecPlacement);
+				return;
+			}
+			Track.AdClicked(format, _current?.Placement);
+		}
+
+		internal static void MaxRewardEarned()
+		{
+			ShowContext context = _current;
+			if (context != null && context.Format == KitConfig.FormatRewarded && !context.Earned)
+			{
+				context.Earned = true;
+				Track.AdRewardEarned(context.Placement);
+			}
+		}
+
+		/// <summary>MAX reports revenue in USD (not micros).</summary>
+		internal static void MaxRevenue(string format, string unit, string network, double revenueUsd, string precision, string placement)
+		{
+			if (string.IsNullOrEmpty(placement))
+			{
+				placement = format == KitConfig.FormatBanner ? BannerPlacement : format == KitConfig.FormatMrec ? _mrecPlacement : _current?.Placement ?? format;
+			}
+			Track.AdRevenue(format, unit, placement, string.IsNullOrEmpty(network) ? "AppLovin" : network, revenueUsd, "USD", precision,
+				Track.PlatformMax);
 		}
 	}
 }

@@ -27,8 +27,10 @@ namespace FalconKit.EditorTools
 			bool sampleApp = string.IsNullOrWhiteSpace(appId) || appId == KitSetup.SampleAdMobAppId;
 			bool adsOn = config == null || config.adsEnabled;
 			bool testUnits = config == null || config.useTestAdUnits;
+			string mediation = config == null ? "AdMob" : !config.MaxSelected ? "AdMob" :
+				$"MaxAndAdMob ({(KitSetup.KitMaxCompiled ? "MAX " + (config.MaxActiveInThisBuild ? config.ActiveMaxUnits.Length + " units" : "unused in this test build") : "MAX PLUGIN MISSING")})";
 			Debug.Log($"[FalconKit] build: {(!adsOn ? "ads OFF" : testUnits ? "Google TEST ad units" : "REAL ad units")}, " +
-					  $"AdMob app id {(sampleApp ? "Google SAMPLE" : appId)}");
+					  $"AdMob app id {(sampleApp ? "Google SAMPLE" : appId)}, mediation {mediation}");
 
 			bool aab = EditorUserBuildSettings.buildAppBundle ||
 					   (report.summary.outputPath ?? "").EndsWith(".aab", StringComparison.OrdinalIgnoreCase);

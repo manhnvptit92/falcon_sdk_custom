@@ -120,5 +120,65 @@ namespace FalconKit.Tests
 			Assert.AreEqual(20, Track.PayingType(49.9f));
 			Assert.AreEqual(50, Track.PayingType(120f));
 		}
+
+		private static KitConfig MaxConfig(bool testUnits, params string[] testDevices)
+		{
+			KitConfig c = UnityEngine.ScriptableObject.CreateInstance<KitConfig>();
+			c.mediation = KitMediation.MaxAndAdMob;
+			c.useTestAdUnits = testUnits;
+			c.maxTestDeviceAdvertisingIds = testDevices;
+			c.maxInterstitialAndroid = "0123456789abcdef";
+			c.maxRewardedAndroid = " fedcba9876543210 ";
+			c.maxBannerAndroid = "";
+			return c;
+		}
+
+		[Test]
+		public void Mediation_AdMob_NeverMax()
+		{
+			KitConfig c = MaxConfig(false);
+			c.mediation = KitMediation.AdMob;
+			Assert.IsFalse(c.MaxActiveInThisBuild);
+			Assert.IsNull(c.MaxUnit(KitConfig.FormatInterstitial));
+			Assert.AreEqual(0, c.ActiveMaxUnits.Length);
+		}
+
+		[Test]
+		public void Mediation_Max_TestBuildWithoutTestDevices_ShowsGoogleTestAds()
+		{
+			KitConfig c = MaxConfig(true, "", "  ");
+			Assert.IsFalse(c.HasMaxTestDevices);
+			Assert.IsFalse(c.MaxActiveInThisBuild);
+			Assert.IsNull(c.MaxUnit(KitConfig.FormatInterstitial));
+			Assert.AreEqual(KitConfig.TestInterstitial, c.InterstitialUnit);
+		}
+
+		[Test]
+		public void Mediation_Max_TestBuildWithTestDevices_UsesMax()
+		{
+			KitConfig c = MaxConfig(true, " 38400000-8cf0-11bd-b23e-10b96e40000d ");
+			CollectionAssert.AreEqual(new[] { "38400000-8cf0-11bd-b23e-10b96e40000d" }, c.MaxTestDevices);
+			Assert.AreEqual("0123456789abcdef", c.MaxUnit(KitConfig.FormatInterstitial));
+			Assert.AreEqual("fedcba9876543210", c.MaxUnit(KitConfig.FormatRewarded));
+		}
+
+		[Test]
+		public void Mediation_Max_StoreBuild_MaxUnitsElseAdMob()
+		{
+			KitConfig c = MaxConfig(false);
+			c.bannerAndroid = "ca-app-pub-1/2";
+			Assert.AreEqual("0123456789abcdef", c.MaxUnit(KitConfig.FormatInterstitial));
+			Assert.IsNull(c.MaxUnit(KitConfig.FormatBanner), "empty MAX banner unit = AdMob banner");
+			Assert.IsNull(c.MaxUnit(KitConfig.FormatAppOpen));
+			CollectionAssert.AreEquivalent(new[] { "0123456789abcdef", "fedcba9876543210" }, c.ActiveMaxUnits);
+			Assert.AreEqual("ca-app-pub-1/2", c.CollapsibleBannerUnit, "the collapsible banner stays on AdMob");
+		}
+
+		[Test]
+		public void Mediation_MaxBackend_RegisteredExactlyWhenThePluginIsInstalled()
+		{
+			bool plugin = System.Type.GetType("MaxSdk, MaxSdk.Scripts") != null;
+			Assert.AreEqual(plugin, KitAds.MaxAvailable, plugin ? "MAX installed but FalconKit.Max not registered" : "no MAX plugin but a backend");
+		}
 	}
 }
