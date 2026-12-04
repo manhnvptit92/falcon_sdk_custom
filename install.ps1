@@ -174,7 +174,9 @@ if ($i -lt 0) { Write-Warning 'scriptingDefineSymbols not found in ProjectSettin
 else {
     if ($lines[$i] -match '\{\}\s*$') { $lines[$i] = '  scriptingDefineSymbols:' }
     $j = $i + 1; $seen = @{}
-    while ($j -lt $lines.Count -and $lines[$j] -match '^    (\w+): ?(.*)$') {
+    # Platform names can contain spaces (Unity 6: "Nintendo Switch:", "Nintendo Switch 2:"); (\w+) stopped the loop there, so
+    # Standalone / iPhone further down were never seen and got a duplicate line inserted on top (RidePetHuntEggs 2026-12-04).
+    while ($j -lt $lines.Count -and $lines[$j] -match '^    ([^:]+): ?(.*)$') {
         $platform = $Matches[1]; $value = $Matches[2]; $seen[$platform] = $true
         if (@('Android', 'iPhone', 'Standalone') -contains $platform -and ($value -split ';') -notcontains 'USE_APPSFLYER') {
             $lines[$j] = "    ${platform}: " + ($(if ($value) { "$value;USE_APPSFLYER" } else { 'USE_APPSFLYER' }))
