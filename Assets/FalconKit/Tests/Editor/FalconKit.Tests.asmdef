@@ -3,6 +3,7 @@
     "rootNamespace": "FalconKit.Tests",
     "references": [
         "FalconKit",
+        "Falcon",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

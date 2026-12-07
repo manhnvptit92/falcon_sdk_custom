@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GoogleMobileAds.Api;
 using GoogleMobileAds.Ump.Api;
+using Falcon.Modules.Core.ThirdParty.Mediation.Runtime;
 using UnityEngine;
 
 namespace FalconKit
@@ -37,8 +38,16 @@ namespace FalconKit
 		/// <summary>Raised once when MobileAds is initialised (ads start loading).</summary>
 		public static event Action Ready;
 
-		/// <summary>A fullscreen ad (interstitial / rewarded / app open) covers the game.</summary>
-		public static bool FullscreenShowing { get; private set; }
+		/// <summary>A fullscreen ad covers the game: the kit's interstitial / rewarded / app open, or an FSN native / FSN flow (KitFsn).</summary>
+		public static bool FullscreenShowing => _adOnScreen || KitFsn.Busy;
+
+		/// <summary>The kit's own interstitial / rewarded / app open is on screen (FSN natives not counted): FSN's flow watchdog reads it.</summary>
+		internal static bool AdOnScreen => _adOnScreen;
+
+		private static bool _adOnScreen;
+
+		/// <summary>KitFsn: an FSN native / flow ended; the app open gap (appOpenMinGapSeconds) counts from here too.</summary>
+		internal static void MarkFullscreenClosed() => LastFullscreenClosedAt = Time.realtimeSinceStartup;
 
 		/// <summary>Realtime (Time.realtimeSinceStartup) when the last fullscreen ad closed.</summary>
 		public static float LastFullscreenClosedAt { get; private set; } = -9999f;
@@ -87,7 +96,7 @@ namespace FalconKit
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 		private static void ResetStatics()
 		{
-			Initialized = FullscreenShowing = MaxInitialized = false;
+			Initialized = _adOnScreen = MaxInitialized = false;
 			_maxInitStarted = _maxBannerVisible = false;
 			LastFullscreenClosedAt = -9999f;
 			Ready = null;
@@ -293,13 +302,15 @@ namespace FalconKit
 			public Action<bool> Done;
 			public bool Earned;
 			public bool Finished;
+			/// <summary>Set when it closed: the ad really showed (false = display failed).</summary>
+			public bool Shown;
 		}
 
 		private static ShowContext _current;
 
 		private static void BeginFullscreen(string format, string placement, Action<bool> done)
 		{
-			FullscreenShowing = true;
+			_adOnScreen = true;
 			_current = new ShowContext { Format = format, Placement = placement, Done = done };
 		}
 
@@ -317,11 +328,12 @@ namespace FalconKit
 					return;
 				}
 				context.Finished = true;
+				context.Shown = shown;
 				if (_current == context)
 				{
 					_current = null;
 				}
-				FullscreenShowing = false;
+				_adOnScreen = false;
 				if (shown)
 				{
 					LastFullscreenClosedAt = Time.realtimeSinceStartup;
@@ -425,7 +437,20 @@ namespace FalconKit
 				Kit.Safe(onClosed, "interstitial closed");
 				return false;
 			}
-			BeginFullscreen("interstitial", placement, _ => onClosed?.Invoke());
+			if (KitFsn.UseFor(FsnAdType.Interstitial))
+			{
+				// Falcon FSN: this interstitial, then the fullscreen native; onClosed after the native.
+				KitFsn.RunInterstitial(closed => StartInterstitial(placement, closed), onClosed);
+				return true;
+			}
+			StartInterstitial(placement, _ => onClosed?.Invoke());
+			return true;
+		}
+
+		/// <summary>Shows the loaded interstitial now; <paramref name="closed"/>(shown) once after it closed / failed.</summary>
+		private static void StartInterstitial(string placement, Action<bool> closed)
+		{
+			BeginFullscreen("interstitial", placement, closed);
 			Track.AdShow("interstitial", placement);
 			KitPacing.InterstitialShown();
 			string max = MaxUnitFor(KitConfig.FormatInterstitial);
@@ -437,7 +462,6 @@ namespace FalconKit
 			{
 				_inter.Show();
 			}
-			return true;
 		}
 
 		// ───────────── rewarded ─────────────
@@ -537,8 +561,21 @@ namespace FalconKit
 				Kit.Safe(() => done?.Invoke(false), "rewarded callback");
 				return;
 			}
-			BeginFullscreen("rewarded", placement, done);
+			if (!AdsRemoved && KitFsn.UseFor(FsnAdType.Rewarded))
+			{
+				// Falcon FSN: this rewarded, then the fullscreen native; done(reward) after the native. No Ads bought: no native.
+				KitFsn.RunRewarded(closed => StartRewarded(placement, closed), done);
+				return;
+			}
+			StartRewarded(placement, (shown, earned) => done?.Invoke(earned));
+		}
+
+		/// <summary>Shows the loaded rewarded now; <paramref name="closed"/>(shown, earned) once after it closed / failed.</summary>
+		private static void StartRewarded(string placement, Action<bool, bool> closed)
+		{
+			BeginFullscreen("rewarded", placement, null);
 			ShowContext context = _current;
+			context.Done = earned => closed(context.Shown, earned);
 			Track.AdShow("rewarded", placement);
 			string max = MaxUnitFor(KitConfig.FormatRewarded);
 			if (max != null)
@@ -634,6 +671,10 @@ namespace FalconKit
 			if (!UsesSdk || AdsRemoved || FullscreenShowing || !IsAppOpenReady)
 			{
 				LoadAppOpen();
+				if (UsesSdk && !AdsRemoved && !FullscreenShowing && KitFsn.TryShowAppOpen(onClosed))
+				{
+					return true; // Falcon FSN "aoa" native instead of the missing app open
+				}
 				Kit.Safe(onClosed, "app open closed");
 				return false;
 			}
@@ -659,7 +700,12 @@ namespace FalconKit
 			}
 			if (FullscreenShowing)
 			{
-				return; // the pause was our own fullscreen ad
+				return; // the pause was our own fullscreen ad (or an FSN native)
+			}
+			if (KitFsn.BlocksAppOpen)
+			{
+				Log("app open skipped: an FSN native just closed.");
+				return;
 			}
 			if (_suppressNextAppOpen)
 			{

@@ -136,6 +136,14 @@ namespace FalconKit
 		[Tooltip("ShowBanner(collapsible: true) really asks for a collapsible banner at most once per this many seconds (Falcon: every 3-5 min).")]
 		public float collapsibleBannerInterval = 180f;
 
+		[Header("FSN (Falcon fullscreen native, V13)")]
+		[Tooltip("A fullscreen native after every interstitial / rewarded, and as the app open when AdMob has none (KitFsn). Ad units come ONLY " +
+				 "from Falcon's remote config moMulFsnAdsConfigsVer2: empty = FSN stays idle, never another unit. Test builds use Google's test " +
+				 "native unit. Remote kill switch: fsn_native_enable.")]
+		public bool fsnEnabled = true;
+		[Tooltip("Load Falcon's 'adBreak' FSN native too; the game shows it with KitFsn.ShowAdBreak (off = never requested).")]
+		public bool fsnAdBreak;
+
 		[Header("Tracking")]
 		public bool firebaseEnabled = true;
 		[Tooltip("AppsFlyer SDK debug log (logcat). The store build turns it off.")]

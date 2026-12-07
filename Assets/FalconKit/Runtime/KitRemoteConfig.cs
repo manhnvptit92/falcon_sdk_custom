@@ -33,6 +33,8 @@ namespace FalconKit
 		public const string NoInternetPopupEnable = "no_internet_popup_enable";
 		/// <summary>Number: level at which the Rate Us / in-app review shows (0 = off).</summary>
 		public const string ShowAppReviewAtLevel = "show_app_review_at_level";
+		/// <summary>Bool (FalconKit's own key, default true): false = no FSN native at all (KitFsn), e.g. if Falcon asks to pause it.</summary>
+		public const string FsnNativeEnable = "fsn_native_enable";
 
 		/// <summary>Values were read from Falcon (cache or download).</summary>
 		public static bool Activated { get; private set; }

@@ -19,6 +19,9 @@ và remote config. Có sẵn các event theo tài liệu Falcon.
      -maxMrec … -maxAppOpen …`. SDK key MAX lấy ở dòng 33 sheet "Hướng Dẫn Tích Hợp", unit MAX là chuỗi 16 ký tự hex. MAX không có
      unit test: bản test chỉ dùng MAX khi có `-maxTestDevices <GAID máy test>`, nếu không thì hiện quảng cáo test của Google.
   Code trong game giống hệt nhau ở cả 2 kiểu (`KitAds.ShowRewarded`, `KitAds.ShowInterstitial`, `KitAds.ShowBanner` …).
+- **FSN (native full màn hình của Falcon, bản V13)** chạy tự động từ 1.2.0: sau mỗi interstitial / rewarded hiện thêm 1 native full
+  màn hình, và dùng native "aoa" khi chưa có app open. Ad unit CHỈ lấy từ remote config `moMulFsnAdsConfigsVer2` mà Falcon cài cho
+  từng package; Falcon chưa cài thì FSN đứng im (không bao giờ dùng unit native khác thay). Bản test dùng native test của Google.
 - Game đã lắp mẫu: Break An Egg (`Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs`).
 
 ## Tài liệu gốc của Falcon
