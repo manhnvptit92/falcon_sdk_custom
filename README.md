@@ -21,7 +21,7 @@ và remote config. Có sẵn các event theo tài liệu Falcon.
   Code trong game giống hệt nhau ở cả 2 kiểu (`KitAds.ShowRewarded`, `KitAds.ShowInterstitial`, `KitAds.ShowBanner` …).
 - **FSN (native full màn hình của Falcon, bản V13)** chạy tự động từ 1.2.0: sau mỗi interstitial / rewarded hiện thêm 1 native full
   màn hình, và dùng native "aoa" khi chưa có app open. Ad unit CHỈ lấy từ remote config `moMulFsnAdsConfigsVer2` mà Falcon cài cho
-  từng package; Falcon chưa cài thì FSN đứng im (không bao giờ dùng unit native khác thay). Bản test dùng native test của Google.
+  từng package; Falcon chưa cài thì FSN đứng im (không bao giờ dùng unit native khác thay). Code FSN và config của Falcon được giữ nguyên bản (từ 1.2.1), kit không sửa gì. Bản test không chạy FSN (FSN chỉ có ad unit thật).
 - Game đã lắp mẫu: Break An Egg (`Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs`).
 
 ## Tài liệu gốc của Falcon

@@ -4,7 +4,7 @@ Reusable copy of what RobotRacing (falcon_sdk) and IdleClicker (falcon_sdk) buil
 Firebase → Falcon data4game logs + remote config, wired the way Falcon's checklist ("Hướng Dẫn Tích Hợp" 11.11.25) and event sheet
 want. Game code calls `KitAds` / `Track` / `KitRemoteConfig`; the kit fans out to every SDK.
 Reference integration: `D:/UnityProject/BreakAnEgg/Assets/_Game/Scripts/Game/Services/Falcon/FalconBridge.cs` (adapter onto a
-game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.2.0 (FSN). Android first; iOS paths compile but are untested.
+game's own ads / analytics interfaces). Kit version `Kit.Version` = 1.2.1 (FSN, Falcon's code untouched). Android first; iOS paths compile but are untested.
 
 **Ads are TEST by default (user 2026-12-02: "để ID test, các phiên khác import vào có ads test luôn, sau thay ID là được").** After
 install + setup a game shows Google's test ads at once (sample AdMob app id + test units, `useTestAdUnits` on) — no ids needed to
@@ -25,7 +25,7 @@ AAB that would still carry test ads fails at build time (`KitBuildGuard`).
 | AdMob mediation adapters (AdMob mode, installed by default, `-NoAdapters` skips) | applovin 8.7.7, bidmachine 1.5.3, bigo 3.1.0, dtexchange 3.7.0, inmobi 5.4.1, ironsource 4.9.0, liftoffmonetize 5.7.10, metaaudiencenetwork 3.20.1, mintegral 2.2.7, moloco 3.11.0, pangle 7.3.0, unity 3.22.0 | manifest |
 | AppLovin MAX (optional `-Max`) | `com.applovin.mediation.ads` **8.7.1** (Android SDK 13.7.1; Falcon 33 wants 13.0.0+) + Google / Google Ad Manager adapters 25.5.0.0, AppLovin's UPM registry | manifest |
 | MAX adapters (`-Max`, installed by default, `-NoAdapters` skips; Android) | ironsource 9.8.0, fyber (DT Exchange) 8.5.1, inmobi 11.5.1, vungle (Liftoff) 7.8.1, facebook (Meta) 6.22.1, mintegral 17.2.21, bytedance (Pangle) 8.4.0.6, unityads 4.22.0, bidmachine 3.8.0.1, moloco 4.15.0, bigoads 6.2.0 (= the studio's 11 networks, user 2026-12-04; Falcon 34 also lists Smaato / Verve / Yandex: not installed) | manifest |
-| Falcon FSN (fullscreen native) | **V13** (Falcon's package on Drive `1vLl5J5FdwMHK5apoeok7amXVchB0nXDs`, doc `1QVHfbESY41pTfwMS7GRy08aB0cAeRatpU9gW_sa2-Y8`): FSN core + `AdFlowGuard` only; `AdmobMaxBridge_FalconKit.cs` replaces Falcon's MAX / MetaAdmob bridge; `FsnAdManager.ParseConfig` patched (ConfigFilter) | `Assets/Falcon/FalconMediation` |
+| Falcon FSN (fullscreen native) | **V13** (Falcon's package on Drive `1vLl5J5FdwMHK5apoeok7amXVchB0nXDs`, doc `1QVHfbESY41pTfwMS7GRy08aB0cAeRatpU9gW_sa2-Y8`): FSN core + `AdFlowGuard` only; `AdmobMaxBridge_FalconKit.cs` replaces Falcon's MAX / MetaAdmob bridge; every file from Falcon is byte-identical to the package | `Assets/Falcon/FalconMediation` |
 | Kit code | runtime `FalconKit`, editor `FalconKit.Editor`, tests `FalconKit.Tests`, MAX backend `FalconKit.Max` (compiles only when `com.applovin.mediation.ads` >= 8.0 is installed — asmdef versionDefine — or `FALCONKIT_MAX` is defined) | `Assets/FalconKit` |
 
 Remote config is Falcon's (data4game), not Firebase's (RobotRacing user 2026-11-18). No LevelPlay / Adjust here.
@@ -51,7 +51,7 @@ as well, same value as GMA's). Not done yet: see "Falcon checklist: still to do"
 git clone https://github.com/manhnvptit92/falcon_sdk_custom.git D:/UnityProject/falcon_sdk_custom   (or git pull; PUBLIC repo, needs git-lfs)
 powershell -NoProfile -ExecutionPolicy Bypass -File D:/UnityProject/falcon_sdk_custom/install.ps1 -Project D:/X [-Max] [-NoAdapters] [-Update]
 unity-run -ProjectPath D:/X -BuildTarget Android -ExecuteMethod FalconKit.EditorTools.KitSetup.ApplyFromCommandLine    (no ids = test ads; Falcon's AppsFlyer dev key ships in the kit)
-unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (14 tests, must pass)
+unity-run -ProjectPath D:/X -Tests EditMode -Filter FalconKit.Tests          (18 tests, must pass)
 ```
 - `install.ps1`: copies `Assets/Falcon|AppsFlyer|FalconKit` (+ .meta = same GUIDs everywhere) and the tgz, adds deps + OpenUPM
   scoped registry to `Packages/manifest.json`, `USE_APPSFLYER` to Android / iPhone / Standalone defines (without it the Falcon assembly
@@ -166,7 +166,7 @@ A game that already has its own ads / analytics facade: write an adapter like Br
 - PlayerPrefs keys used by the kit start with `fk_`.
 
 ## Verify (say "editor only" vs "device" when reporting)
-- Editor: `[FalconKit] 1.2.0 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
+- Editor: `[FalconKit] 1.2.1 start`, every event printed as `[Firebase] …` / `[AppsFlyer] …` / `[Falcon] …`; ads are mocks (rewarded
   grants, interstitial "shows" instantly) so call sites can be exercised in PlayMode tests.
 - Device / emulator logcat (`-s Unity`), in order: `[Consent] CMP done` → `[Ads] MobileAds initialized` + one `adapter …` line per network
   → `[AppsFlyer] Started via Falcon - AppsFlyer ID …, SDK 6.18.1` → Falcon `------conversionData : {"af_status":"Organic"…}` (= server
@@ -198,28 +198,34 @@ A game that already has its own ads / analytics facade: write an adapter like Br
   Tích Hợp" as text, `checklist.xlsx` keeps every per-item guide link). The sheet also holds Falcon's AppsFlyer dev key (row 5)
   and MAX SDK key (row 33).
 
-## FSN — Falcon fullscreen native after inter / rewarded (`KitFsn`, 1.2.0, 2026-12-07)
+## FSN — Falcon fullscreen native after inter / rewarded (`KitFsn`, 1.2.0, 2026-12-07; 1.2.1, 2026-12-24)
 Automatic, nothing for the game to call. After MobileAds is ready the kit calls `FsnAdManager.InitFsnAd()`; then
 `KitAds.ShowInterstitial` / `ShowRewarded` run through `ShowInterstitialThenNative` / `ShowRewardedThenNative` (the kit's ad, then
 Falcon's native ladder: default unit, floors = default revenue × multiplier). The game's onClosed / done(reward) comes ONCE, after the
 native closed. `ShowAppOpen` shows the FSN "aoa" native when no app open is loaded. The resume app open never follows an FSN native
 (`KitFsn.BlocksAppOpen`, `AdFlowGuard`, `LastFullscreenClosedAt`); `KitAds.FullscreenShowing` is true during the whole FSN flow.
 No Ads bought: no FSN (rewarded runs plain). FSN logs its own revenue (Firebase `ad_impression`, AppsFlyer, Falcon ad log).
+- **Falcon's FSN code + remote config are never changed** (user 2026-12-23 "ko được sửa FSN của falcon"). 1.2.0 patched `FsnAdManager.cs`
+  (`ConfigFilter`: "skip" style → countdown, collapsible / adBreak off, test units); removed in 1.2.1. Now Falcon's config runs as set,
+  "skip" (fake close) included: a policy worry = tell the user / Falcon, never code around it. Do not re-add a hook.
 - **Units come ONLY from Falcon's remote config `moMulFsnAdsConfigsVer2`** (V13 JSON: interstitial / rewarded / collapsible / aoa /
   adBreak, each `adIds` + `adMultipliers` ("0" = default) + close / store / style ratios). The V9 key `moMulFsnAdsConfigs` is dead.
   Empty for a package = FSN idle + a warning `[FSN-Kit] Falcon has no moMulFsnAdsConfigsVer2` → ask Falcon to set it for that package.
   **Never add a fallback unit** (e.g. the game's plain native unit): IdleClicker did that with V9 and Falcon reported "no impressions on
   the FSN ids, only on the native id" (2026-12-07).
-- Test builds (`useTestAdUnits`): every unit → Google test native `ca-app-pub-3940256099942544/2247696110`; Falcon config empty → a
-  test config (inter / rewarded / aoa) is injected. Store builds use Falcon's units as they are.
-- Filter (`KitFsn.FilterConfig`, tests `KitFsnTests`): "skip" (fake close) style → countdown; collapsible always off (no FSN
-  collapsible in the kit); adBreak only with `KitConfig.fsnAdBreak` (game calls `KitFsn.ShowAdBreak(onDone)`).
+- Test builds (`useTestAdUnits`): FSN is NOT started (it only has Falcon's real units), the kit's own Google test ads show alone; log
+  `[FSN-Kit] TEST build: FSN not started`. FSN can only be checked in a build with the real units (`KitBuild.StoreBuildScope()`), on a
+  phone registered as an AdMob test device; never click real own ads.
+- `KitFsn` only reads the config (`KitFsn.Config`, tests `KitFsnTests`). It never shows "collapsible", and "adBreak" only with
+  `KitConfig.fsnAdBreak` + `KitFsn.ShowAdBreak(onDone)`; FSN still loads both when Falcon turns them on (impressions stay 0) → ask
+  Falcon to turn off what the game does not show.
 - Switches: `KitConfig.fsnEnabled` (default on), remote `fsn_native_enable` (default true). Campaign filter
   (`moMulEnableCampaignFilter`): the kit hands AppsFlyer's conversion data (FalconAppsFlyerAndAdjust's private field) to FSN.
 - Updating FSN from Falcon: copy only `Runtime/Core/FSN` + `MetaAdmob/AdFlowGuard.cs` (never their `AdmobMaxBridge.cs` / MetaAdmob /
-  Max folders: duplicate class), then re-apply the `ParseConfig` → `ConfigFilter` patch (block marked "FalconKit patch" in
-  `FsnAdManager.cs`) and check `ReadConfigJson` still reads `moMulFsnAdsConfigsVer2`.
-- Device check (logcat): `[FSN-Kit] Falcon moMulFsnAdsConfigsVer2: Interstitial 3 units, … -> used: …` (test builds: 1 TEST unit each), FSN's own `FNS` lines
+  Max folders: duplicate class), as they are, then check `ReadConfigJson` still reads `moMulFsnAdsConfigsVer2`. Original V13
+  `FsnAdManager.cs`: SHA-256 `0e6911b9a5053e406e21bccd0dded7c13fe23d3f88580fd446186a7505e53469` (package:
+  `D:/UnityProject/IdleClicker/_Reference/apk/fsn_v13/fsn_v13.unitypackage`).
+- Device check (logcat): `[FSN-Kit] Falcon moMulFsnAdsConfigsVer2: Interstitial 3 units, …` (store config only), FSN's own `FNS` lines
   (`InitFsnAd`, ladder loads, `Sẵn sàng hiển thị Native Layout`), then after an interstitial the native shows and `ad_impression`
   with the FSN unit id is logged. Falcon checks impressions per FSN id on their side.
 

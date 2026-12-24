@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FalconKit.Tests
 {
-	/// <summary>KitFsn.FilterConfig: which native units FSN may load (release = Falcon's units only, never a fallback; test = Google's test unit).</summary>
+	/// <summary>KitFsn: Falcon's FSN code and config are used as shipped (never changed, no fallback unit); test builds never start FSN.</summary>
 	public class KitFsnTests
 	{
 		// Same shape as Falcon's moMulFsnAdsConfigsVer2 (IdleClicker, 2026-12), ids shortened to fake ones.
@@ -35,70 +35,46 @@ namespace FalconKit.Tests
 		private static FsnAdsConfigsData Parse(string json) => JsonUtility.FromJson<FsnAdsConfigsData>(json);
 
 		[Test]
-		public void Release_EmptyConfig_NoFallbackUnit()
+		public void EmptyOrBrokenConfig_NoFallbackUnit()
 		{
-			_config.useTestAdUnits = false;
-			Assert.IsNull(KitFsn.FilterConfig(null, null));
-			FsnAdsConfigsData none = KitFsn.FilterConfig("{}", Parse("{}"));
-			foreach (FsnAdType type in new[] { FsnAdType.Interstitial, FsnAdType.Rewarded, FsnAdType.Aoa, FsnAdType.AdBreak, FsnAdType.Collapsible })
-			{
-				Assert.AreEqual(0, none.GetConfig(type).BuildLadder().Count, type + " must stay empty (no fallback unit)");
-			}
+			Assert.IsNull(KitFsn.ParseConfig(null));
+			Assert.IsNull(KitFsn.ParseConfig(""));
+			Assert.IsNull(KitFsn.ParseConfig("not json"));
+			Assert.IsFalse(KitFsn.HasAnyUnit(null));
+			Assert.IsFalse(KitFsn.HasAnyUnit(KitFsn.ParseConfig("{}")), "no units from Falcon must stay no units");
+			Assert.IsTrue(KitFsn.HasAnyUnit(KitFsn.ParseConfig(FalconJson)));
 		}
 
 		[Test]
-		public void Release_KeepsFalconUnits_AndLadder()
+		public void FalconConfig_IsNotChanged()
 		{
-			_config.useTestAdUnits = false;
-			FsnAdsConfigsData data = KitFsn.FilterConfig(FalconJson, Parse(FalconJson));
+			FsnAdsConfigsData data = KitFsn.ParseConfig(FalconJson);
+			Assert.AreEqual(JsonUtility.ToJson(Parse(FalconJson)), JsonUtility.ToJson(data));
 			CollectionAssert.AreEqual(new[] { "ca-app-pub-1/111", "ca-app-pub-1/112", "ca-app-pub-1/113" }, data.interstitial.adIds);
 			Assert.AreEqual(3, data.interstitial.BuildLadder().Count);
 			Assert.IsTrue(data.interstitial.BuildLadder()[0].IsDefault);
-			Assert.AreEqual("ca-app-pub-1/411", data.aoa.adIds[0]);
-			Assert.IsTrue(data.interstitial.isEnable && data.rewarded.isEnable && data.aoa.isEnable);
-		}
-
-		[Test]
-		public void Release_NoFakeClose_NoCollapsible_AdBreakOptIn()
-		{
-			_config.useTestAdUnits = false;
-			_config.fsnAdBreak = false;
-			FsnAdsConfigsData data = KitFsn.FilterConfig(FalconJson, Parse(FalconJson));
-			Assert.AreEqual(0, data.interstitial.nativeStyleRatio.skip);
-			Assert.AreEqual(40, data.interstitial.nativeStyleRatio.countdown);
+			Assert.AreEqual(30, data.interstitial.nativeStyleRatio.skip);
+			Assert.AreEqual(10, data.interstitial.nativeStyleRatio.countdown);
 			Assert.AreEqual(60, data.interstitial.nativeStyleRatio.openStore);
-			Assert.IsFalse(data.collapsible.isEnable);
-			Assert.IsFalse(data.adBreak.isEnable);
-
-			_config.fsnAdBreak = true;
-			Assert.IsTrue(KitFsn.FilterConfig(FalconJson, Parse(FalconJson)).adBreak.isEnable);
+			Assert.IsTrue(data.collapsible.isEnable && data.adBreak.isEnable);
 		}
 
 		[Test]
-		public void TestBuild_SwapsEveryUnitForGoogleTestNative()
+		public void FalconFsnCode_HasNoKitHook()
 		{
-			_config.useTestAdUnits = true;
-			FsnAdsConfigsData data = KitFsn.FilterConfig(FalconJson, Parse(FalconJson));
-			foreach (FsnAdUnitConfig unit in new[] { data.interstitial, data.rewarded, data.aoa })
-			{
-				CollectionAssert.AreEqual(new[] { KitFsn.TestNativeUnitAndroid }, unit.adIds);
-				Assert.AreEqual(1, unit.BuildLadder().Count);
-			}
+			Assert.IsNull(typeof(FsnAdManager).GetField("ConfigFilter"), "FsnAdManager.cs must be Falcon's original file");
 		}
 
 		[Test]
-		public void TestBuild_EmptyConfig_InjectsTestConfig()
+		public void TestBuild_NeverStartsFsn()
 		{
+			_config.fsnEnabled = true;
 			_config.useTestAdUnits = true;
-			FsnAdsConfigsData data = KitFsn.FilterConfig(null, null);
-			Assert.IsNotNull(data);
-			foreach (FsnAdUnitConfig unit in new[] { data.interstitial, data.rewarded, data.aoa })
-			{
-				Assert.IsTrue(unit.isEnable);
-				CollectionAssert.AreEqual(new[] { KitFsn.TestNativeUnitAndroid }, unit.adIds);
-				Assert.Greater(unit.timeShowCloseButton, 0);
-			}
-			Assert.IsFalse(data.collapsible.isEnable);
+			Assert.IsFalse(KitFsn.AllowedBy(_config), "a test build would request Falcon's real units");
+			_config.useTestAdUnits = false;
+			Assert.IsTrue(KitFsn.AllowedBy(_config));
+			_config.fsnEnabled = false;
+			Assert.IsFalse(KitFsn.AllowedBy(_config));
 		}
 	}
 }

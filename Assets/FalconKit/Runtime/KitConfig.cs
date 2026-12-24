@@ -138,10 +138,10 @@ namespace FalconKit
 
 		[Header("FSN (Falcon fullscreen native, V13)")]
 		[Tooltip("A fullscreen native after every interstitial / rewarded, and as the app open when AdMob has none (KitFsn). Ad units come ONLY " +
-				 "from Falcon's remote config moMulFsnAdsConfigsVer2: empty = FSN stays idle, never another unit. Test builds use Google's test " +
-				 "native unit. Remote kill switch: fsn_native_enable.")]
+				 "from Falcon's remote config moMulFsnAdsConfigsVer2: empty = FSN stays idle, never another unit. Test builds never start " +
+				 "FSN (it only has Falcon's real units). Remote kill switch: fsn_native_enable.")]
 		public bool fsnEnabled = true;
-		[Tooltip("Load Falcon's 'adBreak' FSN native too; the game shows it with KitFsn.ShowAdBreak (off = never requested).")]
+		[Tooltip("The game shows Falcon's 'adBreak' FSN native with KitFsn.ShowAdBreak (off = never shown; Falcon's config decides whether FSN loads it).")]
 		public bool fsnAdBreak;
 
 		[Header("Tracking")]

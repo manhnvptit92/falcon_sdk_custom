@@ -95,29 +95,7 @@ namespace Falcon.Modules.Core.ThirdParty.Mediation.Runtime
             }
         }
 
-        // ---- FalconKit patch (KitFsn, 2026-12-07; re-apply after an FSN update, see FalconKit CLAUDE.md "FSN") ----
-        // Every config read (Falcon's moMulFsnAdsConfigsVer2, also an empty one) goes through ConfigFilter: test builds use
-        // Google's test native unit, the "skip" (fake close) style is never used. There is NO fallback to another native unit:
-        // without Falcon's config FSN stays idle (a fallback unit was why Falcon saw no FSN impressions in IdleClicker).
-        public static Func<string, FsnAdsConfigsData, FsnAdsConfigsData> ConfigFilter;
-
         private static FsnAdsConfigsData ParseConfig(string json)
-        {
-            var data = ParseConfigRaw(json);
-            if (ConfigFilter == null) return data;
-            try
-            {
-                return ConfigFilter(json, data);
-            }
-            catch (Exception e)
-            {
-                LogException(e);
-                return data;
-            }
-        }
-        // ---- end FalconKit patch ----
-
-        private static FsnAdsConfigsData ParseConfigRaw(string json)
         {
             if (string.IsNullOrEmpty(json)) return null;
 

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Falcon.Admob;
+using Falcon.FalconCore.Scripts.FalconABTesting.Scripts.Model;
 using Falcon.Modules.Core.ThirdParty.Mediation.Runtime;
 using UnityEngine;
 
@@ -21,23 +22,20 @@ namespace FalconKit
 	/// <item>App open: when AdMob has no app open ready, the FSN "aoa" native is shown instead.</item>
 	/// <item>The resume app open never follows an FSN native (its own Android activity pauses Unity).</item>
 	/// </list>
-	/// Ad units come ONLY from Falcon's remote config <c>moMulFsnAdsConfigsVer2</c> (FSN V13; the older V9 key <c>moMulFsnAdsConfigs</c> is
-	/// ignored). Empty = FSN stays idle: there is no fallback to another native unit (a fallback to the game's plain native unit is what
-	/// made Falcon see "only native-ID impressions, none on the FSN ids" in IdleClicker, 2026-12-07). TEST builds
-	/// (<see cref="KitConfig.useTestAdUnits"/>) swap every unit for Google's test native unit and inject a test config when Falcon's is empty.
-	/// "collapsible" is never requested (FalconKit has no FSN collapsible banner); "adBreak" only with <see cref="KitConfig.fsnAdBreak"/>
-	/// (shown by <see cref="ShowAdBreak"/>). The "skip" (fake close) style is shown as "countdown".
+	/// Falcon's FSN code and its remote config are used exactly as Falcon ships them (user 2026-12-23): units, close / store / style ratios
+	/// come ONLY from <c>moMulFsnAdsConfigsVer2</c> (FSN V13; the older V9 key <c>moMulFsnAdsConfigs</c> is ignored) and the kit only reads
+	/// that config, never changes it. Empty = FSN stays idle: there is no fallback to another native unit (a fallback to the game's plain
+	/// native unit is what made Falcon see "only native-ID impressions, none on the FSN ids" in IdleClicker, 2026-12-07).
+	/// TEST builds (<see cref="KitConfig.useTestAdUnits"/>) never start FSN: it knows only Falcon's real units.
+	/// "adBreak" is shown by <see cref="ShowAdBreak"/> with <see cref="KitConfig.fsnAdBreak"/>; the kit never shows "collapsible".
 	/// FSN logs its own revenue (Firebase ad_impression, AppsFlyer ad revenue, Falcon ad log).
 	/// </summary>
 	public static class KitFsn
 	{
-		public const string TestNativeUnitAndroid = "ca-app-pub-3940256099942544/2247696110";
-		public const string TestNativeUnitIos = "ca-app-pub-3940256099942544/3986624511";
-
-		/// <summary>InitFsnAd was called (device, ads on, KitConfig.fsnEnabled, remote fsn_native_enable).</summary>
+		/// <summary>InitFsnAd was called (device, store build, ads on, KitConfig.fsnEnabled, remote fsn_native_enable).</summary>
 		public static bool Started { get; private set; }
 
-		/// <summary>The config FSN uses now (after <see cref="FilterConfig"/>), null = none.</summary>
+		/// <summary>Read-only copy of the config FSN uses now, as Falcon set it; null = none.</summary>
 		public static FsnAdsConfigsData Config { get; private set; }
 
 		/// <summary>An FSN flow (kit ad + native) or an FSN native (aoa / adBreak) is running: the game is covered.</summary>
@@ -46,7 +44,8 @@ namespace FalconKit
 		/// <summary>FSN is used for new ads now (started and not switched off remotely).</summary>
 		public static bool Enabled => Started && KitAds.UsesSdk && KitRemoteConfig.GetBool(KitRemoteConfig.FsnNativeEnable, true);
 
-		private static bool _flowRunning, _nativeShowing, _installed, _warnedEmpty, _conversionFed;
+		private static bool _flowRunning, _nativeShowing, _installed, _conversionFed;
+		private static string _configJson;
 
 		private static KitConfig KitCfg => Kit.Config;
 
@@ -55,27 +54,35 @@ namespace FalconKit
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
 		private static void ResetStatics()
 		{
-			Started = _flowRunning = _nativeShowing = _installed = _warnedEmpty = _conversionFed = false;
+			Started = _flowRunning = _nativeShowing = _installed = _conversionFed = false;
 			Config = null;
+			_configJson = null;
 		}
 
-		/// <summary>Before FsnAdManager.AutoCreate (AfterSceneLoad) parses its first config.</summary>
+		/// <summary>FSN may run with this config: on, and not a TEST build (FSN would request Falcon's real units).</summary>
+		internal static bool AllowedBy(KitConfig cfg) => cfg.fsnEnabled && !cfg.useTestAdUnits;
+
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
 		private static void Install()
 		{
-			if (_installed || !KitCfg.fsnEnabled)
+			if (_installed)
 			{
 				return;
 			}
+			if (!AllowedBy(KitCfg))
+			{
+				Log(KitCfg.fsnEnabled ? "TEST build: FSN not started (it only has Falcon's real units)" : "off (KitConfig.fsnEnabled)");
+				return;
+			}
 			_installed = true;
-			FsnAdManager.ConfigFilter = FilterConfig;
 			AdmobMaxBridge.FullscreenShowingProvider = () => KitAds.AdOnScreen;
+			KitRemoteConfig.Updated += ReadConfig;
 			KitAds.Ready += OnAdsReady;
 		}
 
 		private static void OnAdsReady()
 		{
-			if (Started || !KitCfg.fsnEnabled || !KitAds.UsesSdk)
+			if (Started || !AllowedBy(KitCfg) || !KitAds.UsesSdk)
 			{
 				return;
 			}
@@ -88,67 +95,70 @@ namespace FalconKit
 			}
 			KitRemoteConfig.Updated -= OnAdsReady;
 			Started = true;
-			Log("InitFsnAd (" + (KitCfg.useTestAdUnits ? "TEST native unit" : "Falcon's moMulFsnAdsConfigsVer2") + ")");
+			ReadConfig();
+			Log("InitFsnAd (Falcon's moMulFsnAdsConfigsVer2)");
 			FsnAdManager.Instance.InitFsnAd();
 			Kit.Run(FeedConversionData());
+			Kit.Run(WarnIfNoUnits());
 		}
 
 		// ───────────── config ─────────────
 
-		/// <summary>FsnAdManager.ConfigFilter: every config FSN reads (cache at start, each Falcon update) passes here.</summary>
-		internal static FsnAdsConfigsData FilterConfig(string json, FsnAdsConfigsData data)
+		/// <summary>Copy of the config FSN itself reads. Like FSN, an empty / broken one keeps the previous.</summary>
+		private static void ReadConfig()
 		{
-			KitConfig cfg = KitCfg;
-			bool empty = !HasAnyUnit(data);
-			string fromFalcon = empty ? "empty" : Describe(data);
-			if (cfg.useTestAdUnits)
+			try
 			{
-				if (empty)
+				string json = FalconConfig.Instance<FsnAdsConfig>()?.moMulFsnAdsConfigsVer2;
+				if (json == _configJson)
 				{
-					data = TestConfig();
+					return;
 				}
-				else
-				{
-					UseTestUnits(data);
-				}
-			}
-			else if (empty)
-			{
-				if (!_warnedEmpty)
-				{
-					_warnedEmpty = true;
-					Debug.LogWarning($"[FSN-Kit] Falcon has no moMulFsnAdsConfigsVer2 for {Application.identifier} yet: FSN stays idle " +
-									 "(no fallback unit). Ask Falcon to set the FSN V13 config for this package.");
-				}
+				_configJson = json;
+				FsnAdsConfigsData data = ParseConfig(json);
 				if (data != null)
 				{
-					Config = data; // all types off
-				}
-				return data; // null = FSN keeps its previous config
-			}
-			foreach (FsnAdType type in new[] { FsnAdType.Interstitial, FsnAdType.Rewarded, FsnAdType.Aoa, FsnAdType.AdBreak, FsnAdType.Collapsible })
-			{
-				FsnAdUnitConfig unit = data.GetConfig(type);
-				if (unit?.nativeStyleRatio != null && unit.nativeStyleRatio.skip > 0)
-				{
-					unit.nativeStyleRatio.countdown += unit.nativeStyleRatio.skip;
-					unit.nativeStyleRatio.skip = 0;
+					Config = data;
+					Log("Falcon moMulFsnAdsConfigsVer2: " + Describe(data));
 				}
 			}
-			if (data.collapsible != null)
+			catch (Exception e)
 			{
-				data.collapsible.isEnable = false;
+				Debug.LogException(e);
 			}
-			if (data.adBreak != null && !cfg.fsnAdBreak)
-			{
-				data.adBreak.isEnable = false;
-			}
-			Config = data;
-			Log("Falcon moMulFsnAdsConfigsVer2: " + fromFalcon + " -> used: " + Describe(data) + (cfg.useTestAdUnits ? " (Google TEST native unit)" : ""));
-			return data;
 		}
 
-		private static bool HasAnyUnit(FsnAdsConfigsData data)
+		/// <summary>Same parsing as FSN's own, nothing changed. Null = empty / not valid JSON.</summary>
+		internal static FsnAdsConfigsData ParseConfig(string json)
+		{
+			if (string.IsNullOrEmpty(json))
+			{
+				return null;
+			}
+			try
+			{
+				return JsonUtility.FromJson<FsnAdsConfigsData>(json);
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[FSN-Kit] moMulFsnAdsConfigsVer2 is not valid JSON: " + e.Message);
+				return null;
+			}
+		}
+
+		/// <summary>The first launch has no cached config: give Falcon's download time before warning.</summary>
+		private static IEnumerator WarnIfNoUnits()
+		{
+			yield return new WaitForSecondsRealtime(30f);
+			ReadConfig();
+			if (!HasAnyUnit(Config))
+			{
+				Debug.LogWarning($"[FSN-Kit] Falcon has no moMulFsnAdsConfigsVer2 for {Application.identifier} yet: FSN stays idle " +
+								 "(no fallback unit). Ask Falcon to set the FSN V13 config for this package.");
+			}
+		}
+
+		internal static bool HasAnyUnit(FsnAdsConfigsData data)
 		{
 			if (data == null)
 			{
@@ -163,43 +173,6 @@ namespace FalconKit
 			}
 			return false;
 		}
-
-		private static string TestUnit => Application.platform == RuntimePlatform.IPhonePlayer ? TestNativeUnitIos : TestNativeUnitAndroid;
-
-		private static void UseTestUnits(FsnAdsConfigsData data)
-		{
-			foreach (FsnAdUnitConfig unit in new[] { data.interstitial, data.rewarded, data.aoa, data.adBreak, data.collapsible })
-			{
-				if (unit != null && unit.adIds != null && unit.adIds.Count > 0)
-				{
-					unit.adIds = new List<string> { TestUnit };
-					unit.adMultipliers = new List<string> { "0" };
-				}
-			}
-		}
-
-		/// <summary>Test builds when Falcon has no config: the values of Falcon's own V13 config (IdleClicker, 2026-12) with the test unit.</summary>
-		private static FsnAdsConfigsData TestConfig() => new FsnAdsConfigsData
-		{
-			interstitial = TestUnitConfig(4, 1),
-			rewarded = TestUnitConfig(4, 1),
-			aoa = TestUnitConfig(3, 2),
-			adBreak = TestUnitConfig(4, 2),
-			collapsible = new FsnAdUnitConfig()
-		};
-
-		private static FsnAdUnitConfig TestUnitConfig(int closeAfter, long countdownDelay) => new FsnAdUnitConfig
-		{
-			adIds = new List<string> { TestUnit },
-			adMultipliers = new List<string> { "0" },
-			isEnable = true,
-			timeShowCloseButton = closeAfter,
-			delayTimeForCountdown = countdownDelay,
-			closePositionRatio = new FsnPositionCloseRatio { topRight = 50, topLeft = 50 },
-			openStorePositionRatio = new FsnPositionOpenStoreRatio { topRight = 50, topLeft = 50 },
-			ratioTemplate = new FsnTemplateRatioConfig { style2 = 100 },
-			nativeStyleRatio = new FsnNativeStyleRatio { openStore = 100 }
-		};
 
 		private static string Describe(FsnAdsConfigsData data)
 		{
